@@ -12,7 +12,8 @@ const domainSource = readFileSync(new URL('../src/domain.mjs', import.meta.url),
   "import { normalizeSchoolReferences } from './project-references.mjs';",
   `import { normalizeSchoolReferences as normalizeOriginal } from '${new URL('../src/project-references.mjs', import.meta.url).href}';\nconst normalizeSchoolReferences = (data, options = {}) => normalizeOriginal(data, {...options, catalog: ${JSON.stringify(catalog)}});`,
 );
-const domain = await import(`data:text/javascript;base64,${Buffer.from(domainSource).toString('base64')}`);
+const resolvedDomain = domainSource.replace("'../public/grant-model.js'",JSON.stringify(new URL('../public/grant-model.js', import.meta.url).href));
+const domain = await import(`data:text/javascript;base64,${Buffer.from(resolvedDomain).toString('base64')}`);
 
 function memoryPersistence(initial) {
   let stored = structuredClone(initial), queue = Promise.resolve(), failure;

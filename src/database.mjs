@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const ROLES = ['teacher','planner','plan_head','director','procurement','finance','admin'];
-export const TABLES = ['projects','versions','requests','commitments','payments','summaries','audit','outbox','allocations','references','notifications'];
+export const TABLES = ['projects','versions','requests','commitments','payments','summaries','audit','outbox','allocations','grants','grantImports','references','notifications'];
 const CHILDREN = new Set(['versions','requests','commitments','summaries']);
 export function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');

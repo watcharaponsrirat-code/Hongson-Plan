@@ -74,6 +74,52 @@ function confirm(state, requestId) {
     requestId, requestVersion: find(state, 'requests', requestId).version,
   });
 }
+test('allocated activities share one ceiling per term and funding source across approved projects',()=>{
+  const state=initialState();
+  const row={fiscalYear:'2570',group:'กลุ่มบริหารงานวิชาการ',section:'ประเภทเงินอุดหนุน',number:'1',title:'กิจกรรมทดสอบ',responsible:'',note:'',file:'plan.xlsx',sheet:'แผน',row:5,endRow:5,amounts:[10000,2000,0,0,0,30000,0,0,0,0]};
+  const batch=entry=>act(state,planner,'grant.import',{entries:[{row,decision:'new',...entry}]});
+  batch();batch();assert.equal(state.grants.length,1);assert.equal(state.projects.length,0);
+  const grant=state.grants[0];
+  const data=projectData({title:row.title,resources:[resource('อุดหนุน'),resource('กิจกรรม')]});
+  const id=approveProject(state,data),other=approveProject(state,data);
+  for(const projectId of [id,other])edit(state,planner,'projects','grant.link',projectId,{selection:grant.id});
+  assert.equal(state.projects.length,2);
+  assert.equal(totals(state,id).approved,200000);
+  const request=(projectId,period,source,amount)=>approveRequest(state,projectId,{period,source,amount});
+  const r=request(id,'2/2569','อุดหนุน',8000), c=confirm(state,r);
+  assert.equal(confirm(state,r).id,c.id);
+  assert.throws(()=>confirm(state,request(other,'2/2569','อุดหนุน',2001)),/จัดสรร/);
+  assert.throws(()=>confirm(state,request(id,'2/2569','กิจกรรม',2001)),/จัดสรร/);
+  assert.throws(()=>confirm(state,request(id,'1/2570','กิจกรรม',1)),/จัดสรร/);
+  confirm(state,request(id,'1/2570','อุดหนุน',2001));
+  const payment={commitmentId:c.id,version:c.version,amount:3000,reference:'receipt',idempotencyKey:'pay'};
+  act(state,finance,'payment.create',payment);act(state,finance,'payment.create',payment);
+  const used=visibleState(state,teacher).grants[0].usage;
+  assert.deepEqual(used[0],{paid:3000,reserved:5000});assert.equal(used[5].reserved,2001);
+  const changed={...row,amounts:[...row.amounts]};changed.amounts[0]=7999;
+  assert.throws(()=>batch({row:changed}),/ปรับงบ/);
+  const adjustment={row:changed,decision:'adjust',reason:'แก้ยอด',proof:'หนังสือ 123',version:1};
+  assert.throws(()=>batch(adjustment),/ยอดที่ใช้แล้ว/);
+  changed.amounts[0]=9000;batch(adjustment);
+  assert.equal(state.grantImports.at(-1).entries[0].before[0],10000);
+  assert.equal(state.grants[0].amounts[0],9000);
+  assert.throws(()=>edit(state,planner,'projects','grant.link',id,{selection:'new'}),/กันงบ/);
+});
+test('grant import keeps existing fiscal-year commitments and permits explicitly additional projects with outside funding',()=>{
+  const state=initialState(),oldId=approveProject(state,projectData({fiscalYear:'2569'}));
+  confirm(state,approveRequest(state,oldId));
+  const old=structuredClone(state.commitments[0]);
+  const row={fiscalYear:'2570',group:'งาน',number:'1',title:'จัดสรร',file:'a.xlsx',sheet:'sheet',row:5,endRow:5,amounts:Array(10).fill(100)};
+  const input={entries:[{row,decision:'new'}]};
+  assert.throws(()=>act(state,teacher,'grant.import',input),/สิทธิ์/);
+  act(state,planner,'grant.import',input);
+  assert.deepEqual(state.commitments[0],old);
+  const id=approveProject(state,projectData({resources:[resource('เงินนอก')]}));
+  edit(state,planner,'projects','grant.link',id,{selection:'new'});
+  const c=confirm(state,approveRequest(state,id,{source:'เงินนอก'}));
+  assert.equal(c.period,'2/2569');assert.equal(c.grantId,undefined);
+  assert.equal(visibleState(state,planner).grants[0].usage[0].reserved,0);
+});
 const domainError = (fn, statuses = [400, 403, 409, 422]) => assert.throws(fn, error =>
   error instanceof DomainError && statuses.includes(error.status));
 const summaryData = (overrides = {}) => ({

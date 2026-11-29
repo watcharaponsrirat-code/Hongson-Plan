@@ -107,6 +107,7 @@ export function buildPages({ root = defaultRoot, output, catalogPath = 'public/s
     './project-template.js': '__template',
     './reference-picker.js': '__picker',
     './dashboard.js': '__dashboard',
+    './grant-model.js': '__grants', './allotment-workbook.js': '__workbook',
   }, 'public/app.js');
   appSource = replaceOnce(appSource, /await startApplication\(\);\s*$/, '', 'application bootstrap');
   appSource = appSource.replaceAll('href="/downloads/', 'href="./public/downloads/');
@@ -124,7 +125,9 @@ ${factory('__template', read(root, 'public/project-template.js'))}
 ${factory('__picker', read(root, 'public/reference-picker.js'))}
 ${factory('__dashboard', read(root, 'public/dashboard.js'), { './project-template.js': '__template' })}
 ${factory('__references', referenceSource)}
-${factory('__domain', read(root, 'src/domain.mjs'), { 'node:crypto': '__crypto', './project-references.mjs': '__references' })}
+${factory('__grants', read(root,'public/grant-model.js'))}
+${factory('__workbook', read(root,'public/allotment-workbook.js'),{'./grant-model.js':'__grants'})}
+${factory('__domain', read(root, 'src/domain.mjs'), { '../public/grant-model.js': '__grants', 'node:crypto': '__crypto', './project-references.mjs': '__references' })}
 ${factory('__reports', read(root, 'src/reports.mjs'), { './domain.mjs': '__domain' })}
 ${factory('__store', read(root, 'static-demo/browser-store.mjs'))}
 const __demoScope = location.pathname.replace(/index\\.html$/, '');

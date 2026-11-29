@@ -9,7 +9,7 @@ import { buildPages } from '../scripts/build-pages.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const inputs = [
-  'public/app.js', 'public/style.css', 'public/project-template.js', 'public/dashboard.js',
+  'public/app.js', 'public/grant-model.js', 'public/allotment-workbook.js', 'public/style.css', 'public/project-template.js', 'public/dashboard.js',
   'public/reference-picker.js', 'public/school-reference-data.example.json',
   'public/school-reference-data.pages.json',
   'public/material-catalog.json',

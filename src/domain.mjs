@@ -1,3 +1,4 @@
+import { grantImportYear, grantKey, grantContent, grantSlot, grantUsed } from '../public/grant-model.js';
 import { randomUUID } from 'node:crypto';
 import { normalizeSchoolReferences } from './project-references.mjs';
 
@@ -65,7 +66,7 @@ function status(entity, allowed) { if (!allowed.includes(entity.status)) fail('�
 function bump(entity) { entity.version += 1; entity.updatedAt = now(); }
 function entityBase(user) { return { id: id(), version: 1, ownerId: user.id, createdAt: now(), updatedAt: now() }; }
 function ensureState(state) {
-  for (const key of ['projects', 'versions', 'requests', 'commitments', 'payments', 'summaries', 'audit', 'outbox', 'allocations', 'references', 'notifications']) state[key] ||= [];
+  for (const key of ['projects', 'versions', 'requests', 'commitments', 'payments', 'summaries', 'audit', 'outbox', 'allocations', 'grants', 'grantImports', 'references', 'notifications']) state[key] ||= [];
   state.settings ||= { projectDeadline: '', summaryDeadline: '', reminderDays: 7 };
 }
 function audit(state, user, action, entityType, entity, before = null, reason = '') {
@@ -207,6 +208,8 @@ function guardBudget(state, projectId, data) {
 }
 function snapshot(state, user, project, data, requestId = null) {
   guardBudget(state, project.id, data);
+  if(project.grantId&&get(state,'grants',project.grantId).fiscalYear!==data.fiscalYear)fail('ปีงบประมาณไม่ตรงกับกิจกรรมที่เชื่อม');
+  if(project.planGroup==='new'&&state.commitments.some(c=>c.projectId===project.id&&c.period&&c.period!==data.term+'/'+data.academicYear))fail('โครงการมีรายการกันงบในเทอมเดิมแล้ว');
   const record = { id: id(), projectId: project.id, number: state.versions.filter(v => v.projectId === project.id).length + 1, data: clone(data), approvedAt: now(), approvedBy: user.id, requestId };
   state.versions.push(record);
   project.approvedVersionId = record.id;
@@ -258,6 +261,8 @@ function normalizeRequest(state, user, input, existing) {
   if (!requestTypes.includes(type)) fail('ประเภทคำขอไม่ถูกต้อง');
   if (existing && (existing.projectId && existing.projectId !== projectId || existing.type !== type)) fail('เปลี่ยนโครงการที่เชื่อมแล้วหรือประเภทของคำขอเดิมไม่ได้');
   const record = { projectId, type, reason: string(input.reason, 'เหตุผล'), evidence: evidence(input.evidence), proposed: changes.includes(type) ? validateProject(input.proposed || original?.data || {}, false, { previous: existing?.proposed || original?.data }) : null, source: string(input.source, 'แหล่งเงิน', 500), amount: amount(input.amount ?? 0), linkedCommitmentId: string(input.linkedCommitmentId, 'รหัสรายการกันวงเงิน', 200) || null };
+  record.grantId=project?.grantId||null;
+  record.period=string(input.period??existing?.period,'เทอม',20);
   if (!project && record.evidence.length) fail('กรุณาเชื่อมโครงการก่อนแนบหลักฐาน');
   if (record.proposed) resolveProjectReferences(state, record.proposed, existing?.proposed || original?.data);
   if (record.linkedCommitmentId) {
@@ -279,6 +284,7 @@ function validateRequest(state, request) {
     guardBudget(state, project.id, request.proposed);
   }
   if (['spend', 'purchase'].includes(request.type)) {
+    if(project.grantId && grantSlot(get(state,'grants',project.grantId).fiscalYear,request.period,request.source)<0)fail('เทอมหรือแหล่งเงินไม่ตรงกับกิจกรรมจัดสรร');
     if (!request.source || request.amount <= 0) fail('กรุณาระบุแหล่งเงินและยอดขอใช้เงินมากกว่าศูนย์');
     if (project.approvedVersionId) {
       const limit = totals(state, project.id).bySource[request.source];
@@ -317,21 +323,87 @@ function normalizeSummary(data, strict = false) {
   return result;
 }
 
+function saveGrantBatch(state,user,input) {
+  requireRole(user,'planner','plan_head');
+  const batch={...entityBase(user),entries:[]}, keys=new Set();
+  for(const entry of array(input.entries,'รายการจัดสรร',2000)){
+    const row={};
+    for(const k of ['fiscalYear','group','section','number','title','responsible','note','file','sheet'])row[k]=string(entry.row?.[k],k);
+    if(row.fiscalYear!==grantImportYear||!row.group||!row.title||!row.number||!row.file||!row.sheet)fail('ข้อมูลจัดสรรหรือปีนำเข้าไม่ถูกต้อง');
+    row.subject=row.group.startsWith('กลุ่มสาระ')?row.group:'';
+    row.administrationGroup=row.subject||row.group.startsWith('ห้องเรียน')?'กลุ่มบริหารงานวิชาการ':row.group;
+    row.row=entry.row.row;row.endRow=entry.row.endRow;
+    if(!Number.isSafeInteger(row.row)||!Number.isSafeInteger(row.endRow)||row.row<1||row.endRow<row.row)fail('แถวต้นทางไม่ถูกต้อง');
+    row.amounts=array(entry.row.amounts,'งบรายเทอม',10).map(n=>amount(n));
+    if(row.amounts.length!==10)fail('ต้องมีข้อมูลครบทั้งสองเทอมและห้าแหล่งเงิน');
+    const key=grantKey(row),prior=state.grants.find(g=>grantKey(g)===key);
+    const origin={file:row.file,sheet:row.sheet,row:row.row,endRow:row.endRow};
+    if(entry.decision==='included'){
+      if(!row.group.startsWith('ห้องเรียน')||!string(entry.reason)||!string(entry.proof))fail('ระบุเหตุผลและหลักฐานว่าวงเงินรวมอยู่ในงบเดิมแล้ว');
+      batch.entries.push({...origin,decision:'included',rowData:row,reason:string(entry.reason),proof:string(entry.proof)});continue;
+    }
+    if(entry.decision==='skip'||entry.decision==='pending'){
+      batch.entries.push({...origin,decision:entry.decision,rowData:row});continue;
+    }
+    if(entry.decision==='duplicate'&&!prior && batch.entries.some(e=>e.rowData&&grantKey(e.rowData)===key)){batch.entries.push({...origin,decision:'skip',rowData:row});continue;}
+    if(prior&&grantContent(prior)===grantContent(row)){
+      batch.entries.push({...origin,grantId:prior.id,decision:'duplicate'});continue;
+    }
+    if(keys.has(key))fail('เลือกฉบับเดียวต่อกิจกรรม');
+    keys.add(key);
+    if(prior||row.group.startsWith('ห้องเรียน')||entry.decision==='adjust'){
+      if(entry.decision!=='adjust'||!string(entry.reason)||!string(entry.proof))fail('กรุณายืนยันการปรับงบ พร้อมเหตุผลและเลขที่หรือที่อยู่เอกสารหลักฐาน');
+    }else if(entry.decision!=='new')fail('รายการเปลี่ยนหลังดูตัวอย่าง กรุณาตรวจใหม่',409);
+    if(prior){
+      checkVersion(prior,entry.version);
+      row.amounts.forEach((v,i)=>{const used=grantUsed(state,prior.id,i);if(v<used.paid+used.reserved)fail('วงเงินใหม่ต่ำกว่ายอดที่ใช้แล้ว');});
+    }
+    const grant=prior||entityBase(user),before=prior?clone(prior):null;
+    Object.assign(grant,row,{batchId:batch.id});
+    if(prior)bump(grant);else state.grants.push(grant);
+    batch.entries.push({...origin,grantId:grant.id,decision:entry.decision,before:before?.amounts,after:row.amounts,reason:string(entry.reason),proof:string(entry.proof)});
+    audit(state,user,'grant.import','grant',grant,before,string(entry.reason));
+  }
+  if(!batch.entries.length)fail('ไม่มีรายการนำเข้า');
+  state.grantImports.push(batch);return {id:batch.id};
+}
+function setGrantLink(state,project,selection) {
+  if(selection===undefined)return;
+  if(selection===project.grantId || (selection==='new'&&project.planGroup==='new'))return;
+  if((selection!=='new'||project.planGroup)&&state.commitments.some(c=>c.projectId===project.id))fail('โครงการมีรายการกันงบแล้ว ต้องตรวจสอบยอดเดิมก่อนเปลี่ยนการเชื่อม');
+  const grant=selection==='new'?null:get(state,'grants',selection);
+  if(grant && grant.fiscalYear!==project.data.fiscalYear)fail('ปีงบประมาณโครงการกับกิจกรรมจัดสรรไม่ตรงกัน');
+  project.grantId=grant?.id||null;project.planGroup=grant?'plan':'new';
+}
+function checkGrantLimit(state,grantId,slot,additional){
+  const grant=get(state,'grants',grantId);
+  if(!Number.isInteger(slot)||slot<0||slot>=10)fail('กรุณาเลือกเทอมและแหล่งเงินตามงบจัดสรร');
+  const used=grantUsed(state,grantId,slot);
+  if(additional>grant.amounts[slot]-used.paid-used.reserved)fail('วงเงินจัดสรรของกิจกรรมในเทอมและแหล่งเงินนี้ไม่พอ');
+}
 function apply(state, user, input) {
   if (!user?.id || !Array.isArray(user.roles)) fail('กรุณาเข้าสู่ระบบ', 401);
   if (!input || typeof input.action !== 'string') fail('ไม่พบคำสั่ง');
   const action = input.action;
+  if(action==='grant.import')return saveGrantBatch(state,user,input);
+  if(action==='grant.link'){
+    requireRole(user,'planner','plan_head');
+    const p=get(state,'projects',input.id);checkVersion(p,input.version);
+    if(!input.selection||p.data.fiscalYear!==grantImportYear)fail('เลือกโครงการปีงบประมาณที่นำเข้าและกิจกรรมที่ต้องการเชื่อม');
+    const before=clone(p);setGrantLink(state,p,input.selection);bump(p);audit(state,user,action,'project',p,before);return p;
+  }
   if (action === 'project.save') {
     if (input.id) {
       const project = get(state, 'projects', input.id); own(user, project); checkVersion(project, input.version); status(project, ['draft', 'returned']);
       const data = validateProject(input.data, false, { previous: project.data });
       resolveProjectReferences(state, data, project.data);
-      const before = clone(project); project.data = data; bump(project); audit(state, user, action, 'project', project, before); return project;
+      const before = clone(project); project.data = data; setGrantLink(state,project,input.selection); if(project.grantId&&get(state,'grants',project.grantId).fiscalYear!==data.fiscalYear)fail('ปีงบประมาณไม่ตรงกิจกรรมจัดสรร'); bump(project); audit(state, user, action, 'project', project, before); return project;
     }
     requireRole(user, 'teacher');
     const data = validateProject(input.data);
     resolveProjectReferences(state, data);
     const project = { ...entityBase(user), status: 'draft', data, approvedVersionId: null, lastReason: '' };
+    setGrantLink(state,project,input.selection);
     state.projects.push(project); audit(state, user, action, 'project', project); return project;
   }
   if (['project.submit', 'project.review', 'project.approve'].includes(action)) return transitionProject(state, user, input);
@@ -401,8 +473,17 @@ function apply(state, user, input) {
     const existing = state.commitments.find(c => c.requestIds?.includes(request.id) || c.requestId === request.id);
     if (existing) return existing;
     checkVersion(request, input.requestVersion);
+    const project=get(state,'projects',request.projectId);
+    const grant=project.grantId?get(state,'grants',project.grantId):null;
+    if(!project.approvedVersionId)fail('โครงการยังไม่มีวงเงินที่ได้รับอนุมัติ');
+    const approvedData=approved(state,project).data;
+    if(grant&&approvedData.fiscalYear!==grant.fiscalYear)fail('ปีฉบับอนุมัติไม่ตรงวงเงินจัดสรร');
+    if(!project.planGroup&&state.grants.some(g=>g.fiscalYear===approvedData.fiscalYear))fail('ให้งานแผนระบุกลุ่มโครงการและเชื่อมกิจกรรมก่อนกันวงเงิน');
+    if((request.grantId||null)!==(grant?.id||null))fail('กิจกรรมจัดสรรเปลี่ยนหลังบันทึกคำขอ กรุณาตรวจคำขอใหม่');
+    const slot=grant?grantSlot(grant.fiscalYear,request.period,request.source):null;
     if (request.linkedCommitmentId) {
       const commitment = get(state, 'commitments', request.linkedCommitmentId);
+      if(grant&&(commitment.grantSlot!==slot||commitment.grantId!==grant.id))fail('เทอมจัดสรรไม่ตรงกับรายการเดิม');
       if (commitment.projectId !== request.projectId || commitment.source !== request.source || request.amount > commitment.amount) fail('คำขอไม่ตรงกับรายการกันวงเงินที่เชื่อม หรือยอดไม่พอ');
       const before = clone(commitment); commitment.requestIds ||= [commitment.requestId]; commitment.requestIds.push(request.id); bump(commitment);
       audit(state, user, action, 'commitment', commitment, before, 'เชื่อมกับรายการเดิม ไม่หักงบซ้ำ'); return commitment;
@@ -410,12 +491,15 @@ function apply(state, user, input) {
     const available = totals(state, request.projectId).bySource[request.source]?.available || 0;
     if (request.amount > available) fail('วงเงินคงเหลือของแหล่งเงินนี้ไม่พอ');
     const commitment = { ...entityBase(user), projectId: request.projectId, requestId: request.id, requestIds: [request.id], source: request.source, amount: request.amount, paid: 0, status: 'reserved', confirmedBy: user.id, confirmedAt: now() };
+    if(grant){checkGrantLimit(state,grant.id,slot,request.amount);commitment.grantId=grant.id;commitment.grantSlot=slot;}
+    commitment.period=grant?request.period:approvedData.term+'/'+approvedData.academicYear;
     state.commitments.push(commitment); audit(state, user, action, 'commitment', commitment); return commitment;
   }
   if (action === 'commitment.adjust') {
     requireRole(user, 'procurement'); const commitment = get(state, 'commitments', input.id); checkVersion(commitment, input.version);
     const newAmount = amount(input.amount); const reason = string(input.reason, 'เหตุผล'); const proof = evidence(input.evidence, true);
     if (!reason) fail('กรุณาระบุเหตุผลการปรับหรือคืนวงเงิน');
+    if(commitment.grantId)checkGrantLimit(state,commitment.grantId,commitment.grantSlot,newAmount-commitment.amount);
     if (newAmount < commitment.paid) fail('ปรับยอดต่ำกว่ายอดที่จ่ายจริงแล้วไม่ได้');
     const available = totals(state, commitment.projectId).bySource[commitment.source]?.available || 0;
     if (newAmount - commitment.amount > available) fail('วงเงินคงเหลือของแหล่งเงินนี้ไม่พอ');
@@ -589,6 +673,8 @@ export function visibleState(state, user) {
   result.requests = result.requests.filter(row => allowed.has(row.projectId) || !row.projectId && row.ownerId === user.id);
   const ownedRequestIds = new Set(result.requests.filter(row => row.ownerId === user.id).map(row => row.id));
   result.audit = result.audit.filter(row => all || row.projectId && allowed.has(row.projectId) || row.entityType === 'request' && ownedRequestIds.has(row.entityId));
+  result.grants=result.grants.map(g=>({...g,usage:g.amounts.map((_,i)=>grantUsed(state,g.id,i))}));
+  if(!has(user,'planner','plan_head'))result.grantImports=[];
   result.allocations = all ? result.allocations : [];
   result.notifications = result.notifications.filter(row => row.userId === user.id && row.type !== 'ack');
   result.tasks = tasks(state, user);

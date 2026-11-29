@@ -1,6 +1,6 @@
 // Browser-only demonstration storage. Role selection simulates the workflow;
 // it is not authentication and all data stays in this browser's origin.
-const DEMO_TABLES = ['projects', 'versions', 'requests', 'commitments', 'payments', 'summaries', 'audit', 'outbox', 'allocations', 'references', 'notifications'];
+const DEMO_TABLES = ['projects', 'versions', 'requests', 'commitments', 'payments', 'summaries', 'audit', 'outbox', 'allocations', 'grants', 'grantImports', 'references', 'notifications'];
 const DEMO_NAMES = { teacher: 'ครูทดลอง', teacher2: 'ครูทดลองคนที่ 2', planner: 'เจ้าหน้าที่งานแผนทดลอง', plan_head: 'หัวหน้างานแผนทดลอง', director: 'ผู้อำนวยการทดลอง', procurement: 'พัสดุทดลอง', finance: 'การเงินทดลอง', admin: 'ผู้ดูแลระบบทดลอง', multi: 'ครูและงานแผนทดลอง' };
 const demoUsers = () => Object.entries(DEMO_NAMES).map(([username, name]) => ({ id: `u-${username}`, username, name, roles: username === 'multi' ? ['teacher', 'planner'] : [username === 'teacher2' ? 'teacher' : username], version: 1, disabled: false }));
 const copy = value => structuredClone(value);
@@ -97,6 +97,7 @@ function seedDocument(workspace = false) {
 }
 
 function checkedDocument(document) {
+  if(plain(document?.state)){document.state.grants ??= []; document.state.grantImports ??= [];}
   if (!plain(document) || document.schemaVersion !== 1 || !plain(document.state) || !plain(document.state.settings) || !Array.isArray(document.attachments) || DEMO_TABLES.some(table => !Array.isArray(document.state[table]))) {
     fail(422, 'รูปแบบหรือรุ่นข้อมูลทดลองไม่รองรับ ข้อมูลเดิมจะไม่ถูกล้างหรือแทนที่');
   }
