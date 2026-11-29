@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import * as template from '../public/project-template.js';
 import * as referencePicker from '../public/reference-picker.js';
 import { buildDashboard } from '../public/dashboard.js';
+import { grantPeriod } from '../public/grant-model.js';
 
 // Execute the real dashboard renderer and delegated event handlers. These small
 // DOM doubles check behavior and generated markup, not browser layout.
@@ -58,7 +59,7 @@ function dashboardUi({ state = fixture(), roles = ['planner'], userId = 'planner
     },
   };
   const context = vm.createContext({
-    ...template, ...referencePicker, buildDashboard, document, structuredClone,
+    ...template, ...referencePicker, buildDashboard, grantPeriod, document, structuredClone,
     setTimeout: () => 1, clearTimeout() {}, routes,
     window: { addEventListener() {}, scrollTo() {} },
     FormData: class {
@@ -120,6 +121,17 @@ function dashboardUi({ state = fixture(), roles = ['planner'], userId = 'planner
 function projectIds(html) {
   return [...new Set([...html.matchAll(/data-action="view-project" data-id="([^"]+)"/g)].map(match => match[1]))];
 }
+
+test('dashboard shows published grants by year and term before any projects exist', async () => {
+  const grants = JSON.parse(readFileSync(new URL('../public/grants-2570.pages.json', import.meta.url)));
+  const ui = dashboardUi({state:{...fixture(), projects:[], versions:[], grants}});
+  assert.match(ui.html, /13,162,240\.00/);
+  assert.match(ui.html, /6,554,470\.00/);
+  assert.match(ui.html, /6,607,770\.00/);
+  await ui.filter({fiscalYear:'2570', group:'กลุ่มบริหารงานวิชาการ'});
+  assert.match(ui.html, /2,711,000\.00/);
+  assert.doesNotMatch(ui.html, /13,162,240\.00/);
+});
 
 test('dashboard renders usable filters, role queues and escaped project titles', () => {
   const ui = dashboardUi();

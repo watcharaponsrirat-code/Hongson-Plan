@@ -82,6 +82,7 @@
 .reference-price-fields legend{padding:0 8px;font-weight:600}
 .reference-price-fields[hidden]{display:none}
 @media(max-width:780px){.setup-page{padding:20px 14px;align-items:start}.setup-card{padding:24px 18px}.setup-card h1{font-size:1.5rem}.setup-card .form-grid{grid-template-columns:1fr}.price-picker{padding:14px}.price-picker .form-grid{grid-template-columns:1fr}.price-picker .actions{align-items:stretch}.price-picker .actions button{flex:1 1 100%}}
+@media(min-width:781px){.dashboard-workspace .dashboard-grant-totals{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* Browser demonstration: keep the familiar layout with readable labels. */
 @media screen {
@@ -507,7 +508,8 @@ function buildDashboard(state = {}, user = {}, filters = {}, today = currentDate
     const data = versions.get(project.approvedVersionId)?.data;
     return data ? [{ project, data }] : [];
   });
-  const optionData = [...allProjects.map(project => project.data || {}), ...approvedRows.map(row => row.data)];
+  const grants = list(state.grants);
+  const optionData = [...allProjects.map(project => project.data || {}), ...approvedRows.map(row => row.data), ...grants];
   const unique = key => [...new Set(optionData.map(data => text(data[key])).filter(Boolean))];
   const options = {
     fiscalYears: unique('fiscalYear').sort((a, b) => b.localeCompare(a, 'th', { numeric: true })),
@@ -521,6 +523,18 @@ function buildDashboard(state = {}, user = {}, filters = {}, today = currentDate
   const statusCounts = Object.fromEntries(statuses.map(status => [status, 0]));
   for (const project of scopeProjects) statusCounts[project.status] = (statusCounts[project.status] || 0) + 1;
 
+  const grantsByYear = new Map();
+  for (const grant of grants.filter(row => matchesScope(row, filters))) {
+    const year = grant.fiscalYear;
+    const summary = grantsByYear.get(year) || { year, count: 0, term2: 0, term1: 0 };
+    summary.count++;
+    grant.amounts.forEach((amount, i) => {
+      if (i < 5) summary.term2 += amount;
+      else summary.term1 += amount;
+    });
+    grantsByYear.set(year, summary);
+  }
+  const grantYears = [...grantsByYear.values()].sort((a,b) => b.year - a.year);
   const budgetRows = approvedRows.filter(row => matchesScope(row.data, filters));
   const commitmentsByProject = new Map();
   for (const commitment of list(state.commitments)) {
@@ -563,7 +577,7 @@ function buildDashboard(state = {}, user = {}, filters = {}, today = currentDate
     summaries: list(state.summaries).filter(summary => reviews && summary.status === 'submitted' && scopeIds.has(summary.projectId)),
   };
   const queue = Object.fromEntries(Object.entries(queueItems).map(([key, rows]) => [key, rows.length]));
-  return { options, projects, scopeProjects, statusCounts, budgetTotals, budgetGroups, budgetProjectCount: budgetRows.length, tasks, queue, queueItems };
+  return { options, projects, scopeProjects, statusCounts, grantYears, budgetTotals, budgetGroups, budgetProjectCount: budgetRows.length, tasks, queue, queueItems };
 }
 
 return Object.freeze({ buildDashboard });
@@ -2106,6 +2120,12 @@ function renderDashboard(){
     input('query','ค้นหาชื่อกิจกรรม / ผู้รับผิดชอบ',dashboardFilters.query||'','search','placeholder="พิมพ์ชื่อกิจกรรมหรือผู้รับผิดชอบ"')+
     '<div class="actions"><button type="submit" class="primary">แสดงข้อมูล</button>'+btn('ล้างตัวกรอง','dashboard-reset','','small')+'</div></form><p class="dashboard-scope">'+
     esc(dashboardFilters.fiscalYear?'ปีงบประมาณ '+dashboardFilters.fiscalYear:'ทุกปีงบประมาณ')+' · '+esc(dashboardFilters.group||'ทุกกลุ่มงาน')+' · ข้อมูลตามสิทธิ์ของคุณ</p></section>'+
+    '<section aria-label="งบจัดสรร"><div class="dashboard-section-heading"><h2>งบจัดสรร</h2>'+btn('ดูรายละเอียดงบจัดสรร','navigate','grants','small')+'</div>'+
+    (model.grantYears.length ? model.grantYears.map(row=>'<div class="metrics dashboard-grant-totals">'+
+      metric('รวมปีงบประมาณ '+esc(row.year),money(row.term2+row.term1),row.count+' รายการ · บาท',true)+
+      metric('ภาคเรียน '+grantPeriod(row.year,0),money(row.term2),'บาท')+
+      metric('ภาคเรียน '+grantPeriod(row.year,5),money(row.term1),'บาท')+'</div>').join('') :
+      '<p class="dashboard-budget-note">ยังไม่มีรายการจัดสรรสำหรับปีและกลุ่มงานที่เลือก</p>')+'</section>'+
     (canReview?'<section class="dashboard-queues" aria-label="งานรอพิจารณา">'+Object.entries(queueLabels).filter(([key])=>key!=='summaries'||has('planner','plan_head')).map(([key,label])=>btn('<span>'+label+'</span><strong>'+model.queue[key]+'</strong><small>เปิดรายการตามตัวกรอง</small>','dashboard-queue',key,'dashboard-queue')).join('')+'</section>':'')+
     '<section aria-label="งบประมาณตามปีและกลุ่มงาน"><div class="dashboard-section-heading"><h2>งบประมาณที่อนุมัติแล้ว</h2><span>ตามปีงบประมาณและกลุ่มงาน · หน่วย: บาท</span></div><div class="metrics">'+
     metric('วงเงินอนุมัติ',money(b.approved),'จากฉบับอนุมัติล่าสุด')+metric('กันไว้รอจ่าย',money(b.reserved),'พัสดุยืนยันดำเนินการ')+metric('จ่ายจริงสะสม',money(b.paid),'การเงินยืนยันแล้ว')+metric('คงเหลือใช้ได้',money(b.available),'หักจ่ายจริงและกันไว้แล้ว',true)+

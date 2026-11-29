@@ -38,7 +38,8 @@ export function buildDashboard(state = {}, user = {}, filters = {}, today = curr
     const data = versions.get(project.approvedVersionId)?.data;
     return data ? [{ project, data }] : [];
   });
-  const optionData = [...allProjects.map(project => project.data || {}), ...approvedRows.map(row => row.data)];
+  const grants = list(state.grants);
+  const optionData = [...allProjects.map(project => project.data || {}), ...approvedRows.map(row => row.data), ...grants];
   const unique = key => [...new Set(optionData.map(data => text(data[key])).filter(Boolean))];
   const options = {
     fiscalYears: unique('fiscalYear').sort((a, b) => b.localeCompare(a, 'th', { numeric: true })),
@@ -52,6 +53,18 @@ export function buildDashboard(state = {}, user = {}, filters = {}, today = curr
   const statusCounts = Object.fromEntries(statuses.map(status => [status, 0]));
   for (const project of scopeProjects) statusCounts[project.status] = (statusCounts[project.status] || 0) + 1;
 
+  const grantsByYear = new Map();
+  for (const grant of grants.filter(row => matchesScope(row, filters))) {
+    const year = grant.fiscalYear;
+    const summary = grantsByYear.get(year) || { year, count: 0, term2: 0, term1: 0 };
+    summary.count++;
+    grant.amounts.forEach((amount, i) => {
+      if (i < 5) summary.term2 += amount;
+      else summary.term1 += amount;
+    });
+    grantsByYear.set(year, summary);
+  }
+  const grantYears = [...grantsByYear.values()].sort((a,b) => b.year - a.year);
   const budgetRows = approvedRows.filter(row => matchesScope(row.data, filters));
   const commitmentsByProject = new Map();
   for (const commitment of list(state.commitments)) {
@@ -94,5 +107,5 @@ export function buildDashboard(state = {}, user = {}, filters = {}, today = curr
     summaries: list(state.summaries).filter(summary => reviews && summary.status === 'submitted' && scopeIds.has(summary.projectId)),
   };
   const queue = Object.fromEntries(Object.entries(queueItems).map(([key, rows]) => [key, rows.length]));
-  return { options, projects, scopeProjects, statusCounts, budgetTotals, budgetGroups, budgetProjectCount: budgetRows.length, tasks, queue, queueItems };
+  return { options, projects, scopeProjects, statusCounts, grantYears, budgetTotals, budgetGroups, budgetProjectCount: budgetRows.length, tasks, queue, queueItems };
 }

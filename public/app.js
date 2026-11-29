@@ -144,6 +144,12 @@ function renderDashboard(){
     input('query','ค้นหาชื่อกิจกรรม / ผู้รับผิดชอบ',dashboardFilters.query||'','search','placeholder="พิมพ์ชื่อกิจกรรมหรือผู้รับผิดชอบ"')+
     '<div class="actions"><button type="submit" class="primary">แสดงข้อมูล</button>'+btn('ล้างตัวกรอง','dashboard-reset','','small')+'</div></form><p class="dashboard-scope">'+
     esc(dashboardFilters.fiscalYear?'ปีงบประมาณ '+dashboardFilters.fiscalYear:'ทุกปีงบประมาณ')+' · '+esc(dashboardFilters.group||'ทุกกลุ่มงาน')+' · ข้อมูลตามสิทธิ์ของคุณ</p></section>'+
+    '<section aria-label="งบจัดสรร"><div class="dashboard-section-heading"><h2>งบจัดสรร</h2>'+btn('ดูรายละเอียดงบจัดสรร','navigate','grants','small')+'</div>'+
+    (model.grantYears.length ? model.grantYears.map(row=>'<div class="metrics dashboard-grant-totals">'+
+      metric('รวมปีงบประมาณ '+esc(row.year),money(row.term2+row.term1),row.count+' รายการ · บาท',true)+
+      metric('ภาคเรียน '+grantPeriod(row.year,0),money(row.term2),'บาท')+
+      metric('ภาคเรียน '+grantPeriod(row.year,5),money(row.term1),'บาท')+'</div>').join('') :
+      '<p class="dashboard-budget-note">ยังไม่มีรายการจัดสรรสำหรับปีและกลุ่มงานที่เลือก</p>')+'</section>'+
     (canReview?'<section class="dashboard-queues" aria-label="งานรอพิจารณา">'+Object.entries(queueLabels).filter(([key])=>key!=='summaries'||has('planner','plan_head')).map(([key,label])=>btn('<span>'+label+'</span><strong>'+model.queue[key]+'</strong><small>เปิดรายการตามตัวกรอง</small>','dashboard-queue',key,'dashboard-queue')).join('')+'</section>':'')+
     '<section aria-label="งบประมาณตามปีและกลุ่มงาน"><div class="dashboard-section-heading"><h2>งบประมาณที่อนุมัติแล้ว</h2><span>ตามปีงบประมาณและกลุ่มงาน · หน่วย: บาท</span></div><div class="metrics">'+
     metric('วงเงินอนุมัติ',money(b.approved),'จากฉบับอนุมัติล่าสุด')+metric('กันไว้รอจ่าย',money(b.reserved),'พัสดุยืนยันดำเนินการ')+metric('จ่ายจริงสะสม',money(b.paid),'การเงินยืนยันแล้ว')+metric('คงเหลือใช้ได้',money(b.available),'หักจ่ายจริงและกันไว้แล้ว',true)+
