@@ -167,7 +167,7 @@ function validateBackup(text, maxBackupBytes) {
 }
 
 /** The injected domain is the same workflow used by the Node application. */
-export function createBrowserDemo({ domain, references, catalog, materials, workspace = false, persistence, sessionStorage = globalThis.sessionStorage, uuid = () => crypto.randomUUID(), sessionKey, maxBackupBytes = MAX_BACKUP } = {}) {
+export function createBrowserDemo({ domain, references, catalog, materials, publishedGrants, workspace = false, persistence, sessionStorage = globalThis.sessionStorage, uuid = () => crypto.randomUUID(), sessionKey, maxBackupBytes = MAX_BACKUP } = {}) {
   const scope = (globalThis.location?.pathname || '/').replace(/index\.html$/, '');
   const databaseName = `hongson-pages-demo-v1:${scope}`;
   persistence ||= createIndexedDbPersistence(databaseName);
@@ -188,6 +188,12 @@ export function createBrowserDemo({ domain, references, catalog, materials, work
         const document = stored === undefined ? seedDocument(workspace) : checkedDocument(stored);
         prepare(document);
         const previousBytes = stored === undefined ? 0 : backupSize(document);
+        if(publishedGrants && document.grantEdition!==publishedGrants.edition){
+          const keys=new Set(document.state.grants.map(publishedGrants.key));
+          const entries=publishedGrants.rows.filter(row=>!keys.has(publishedGrants.key(row))).map(row=>({row,decision:'new'}));
+          if(entries.length) domain.mutate(document.state,{id:'published-grants',name:'ชุดงบจัดสรรที่เผยแพร่',roles:['planner']},{action:'grant.import',entries});
+          document.grantEdition=publishedGrants.edition;
+        }
         const result = transform(document);
         const nextBytes = backupSize(document);
         // Preserve legacy oversized data, including no-op retries and changes
@@ -200,7 +206,7 @@ export function createBrowserDemo({ domain, references, catalog, materials, work
   async function read() {
     try {
       const document = await persistence.read();
-      if (document !== undefined) return prepare(checkedDocument(document));
+      if (document !== undefined && (!publishedGrants || document.grantEdition===publishedGrants.edition)) return prepare(checkedDocument(document));
       return await update(stored => copy(stored));
     } catch (error) { throw storageError(error); }
   }

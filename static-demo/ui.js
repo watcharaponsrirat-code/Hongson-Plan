@@ -26,8 +26,19 @@ const demoStorageNote = 'ข้อมูลเก็บเฉพาะเบร�
 const demoReferenceNote = `ข้อมูลอ้างอิงโรงเรียน ${__catalog.items.length} รายการ และบัญชีราคาวัสดุ ${__materials.items.length} ตัวเลือก พร้อมไฟล์ราคาเครื่องเขียน 2569`;
 const localAccessNote = 'พื้นที่ส่วนบุคคลในเครื่องนี้ ผู้ที่เข้าถึงเบราว์เซอร์สามารถเลือกผู้ใช้งานได้ การเลือกชื่อและบทบาทเป็นการบันทึกผู้ดำเนินงาน หากต้องการบัญชีและสิทธิ์แยกสำหรับหลายคน ให้ใช้ระบบเซิร์ฟเวอร์';
 projectStorageNote = 'บันทึกในเบราว์เซอร์นี้เมื่อกดบันทึกฉบับร่าง';
+const startWorkspace=startApplication;
+startApplication=async function(){
+  if(new URLSearchParams(location.search).get('view')!=='allocations') return startWorkspace();
+  const sums=Array(10).fill(0);
+  for(const row of __publishedGrants)row.amounts.forEach((v,i)=>sums[i]+=v);
+  const rows=__publishedGrants.map(r=>'<tr><td>'+esc(r.group)+'</td><td>'+esc(r.title)+'</td><td>'+money(r.amounts.slice(0,5).reduce((a,b)=>a+b,0))+'</td><td>'+money(r.amounts.slice(5).reduce((a,b)=>a+b,0))+'</td></tr>');
+  app.innerHTML='<main class="content">'+heading('งบจัดสรรปี 2570','วงเงินตั้งต้นจากชุดวันที่ 16 กรกฎาคม 2569 · '+rows.length+' รายการ · หน่วยบาท','<a href="?workspace=1">เปิดพื้นที่ทำงาน</a>')+
+    '<section class="metrics">'+metric('รวมทั้งปี',money(sums.reduce((a,b)=>a+b,0)))+metric('เทอม 2/2569',money(sums.slice(0,5).reduce((a,b)=>a+b,0)))+metric('เทอม 1/2570',money(sums.slice(5).reduce((a,b)=>a+b,0)))+'</section>'+
+    '<section class="panel panel-body"><h2>วงเงินตามแหล่งเงิน</h2><table><thead><tr><th>แหล่งเงิน</th><th>2/2569</th><th>1/2570</th></tr></thead><tbody>'+fundingLabels.map((s,i)=>'<tr><td>'+s+'</td><td>'+money(sums[i])+'</td><td>'+money(sums[i+5])+'</td></tr>').join('')+'</tbody></table></section>'+
+    '<section class="panel panel-body"><h2>รายละเอียดตามกิจกรรม</h2><div class="table-wrap"><table><thead><tr><th>กลุ่มงาน</th><th>กิจกรรม</th><th>2/2569</th><th>1/2570</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div></section></main>';
+};
 function localWelcome(body) {
-  return `<div class="login"><div class="login-hero"><div class="brand"><div class="brand-mark">H</div><div><strong>ห้องสอนศึกษา</strong><small>PLAN & BUDGET</small></div></div><div class="login-story"><div class="eyebrow">งานแผนและงบประมาณ</div><h1>วางแผนชัดเจน<br>ติดตามได้ทุกขั้นตอน</h1><p>จัดทำโครงการ เลือกวัสดุจากบัญชีราคา และติดตามงบประมาณพร้อมเอกสารประกอบ</p></div><div class="login-footer">โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ</div></div><div class="login-form-wrap">${body}</div></div>`;
+  return `<div class="login"><div class="login-hero"><div class="brand"><div class="brand-mark">H</div><div><strong>ห้องสอนศึกษา</strong><small>PLAN & BUDGET</small></div></div><div class="login-story"><div class="eyebrow">งานแผนและงบประมาณ</div><h1>วางแผนชัดเจน<br>ติดตามได้ทุกขั้นตอน</h1><p>จัดทำโครงการ เลือกวัสดุจากบัญชีราคา และติดตามงบประมาณพร้อมเอกสารประกอบ</p></div><div class="login-footer">โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ</div></div><div class="login-form-wrap"><div><p><a href="?view=allocations">ดูยอดงบจัดสรรปี 2570</a></p>${body}</div></div></div>`;
 }
 renderSetup = function(message = '') {
   app.innerHTML = localWelcome(`<form id="local-setup-form" class="login-form"><h2>ตั้งค่าพื้นที่ทำงาน</h2><p>กรอกชื่อผู้ดูแลเพื่อเริ่มบันทึกงานแผนในเบราว์เซอร์นี้</p>${input('name','ชื่อผู้ใช้งาน *','','text','required maxlength="200" autocomplete="name"')}${input('username','ชื่อบัญชี *','','text','required pattern="[a-zA-Z0-9_.\\-]{3,64}" minlength="3" maxlength="64" placeholder="เช่น watcharapon" autocomplete="username"')}<p class="form-help">ชื่อบัญชีใช้ตัวอักษรอังกฤษ ตัวเลข จุด ขีดกลาง หรือขีดล่าง 3–64 ตัว</p><div class="error" role="alert">${esc(message)}</div><button type="submit" class="primary">สร้างพื้นที่ทำงาน</button><div class="demo-accounts"><p>${esc(demoStorageNote)}</p><p>${esc(localAccessNote)}</p><p>${esc(demoReferenceNote)}</p></div></form>`);

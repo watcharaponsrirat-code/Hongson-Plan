@@ -119,6 +119,7 @@ if (typeof structuredClone !== 'function' || typeof globalThis.crypto?.randomUUI
   throw new Error('เบราว์เซอร์นี้ยังไม่รองรับระบบงานแผน กรุณาเปิดด้วย Microsoft Edge, Chrome หรือ Firefox รุ่นปัจจุบัน');
 }
 const __catalog = ${JSON.stringify(catalog)};
+const __publishedGrants = ${JSON.stringify(JSON.parse(read(root,'public/grants-2570.pages.json')))};
 const __materials = ${JSON.stringify(materials)};
 const __crypto = { randomUUID: () => globalThis.crypto.randomUUID() };
 ${factory('__template', read(root, 'public/project-template.js'))}
@@ -136,6 +137,7 @@ const browserDemo = __store.createBrowserDemo({
   references: __references,
   catalog: __catalog,
   materials: __materials,
+  publishedGrants: { rows: __publishedGrants, key: __grants.grantKey, edition: '2570-july-16' },
   workspace: true,
   persistence: __store.createIndexedDbPersistence('hongson-pages-demo:' + __demoScope),
   sessionStorage: globalThis.sessionStorage,
