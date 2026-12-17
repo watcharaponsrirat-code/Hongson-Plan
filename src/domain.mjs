@@ -86,6 +86,19 @@ function budgetBySource(data) {
 }
 
 /** Returns a sanitized copy, throwing DomainError for invalid data. */
+// Upgrade only the displayed fields of untouched workbook rows in older workspaces.
+export function applyCatalogBrands(rows, items) {
+  const byId = new Map(items.map(item => [item.id, item]));
+  return rows.map(row => {
+    const current = byId.get(row.id);
+    if (!current?.data?.brand || row.kind !== 'price' || row.version !== 1 || row.data?.brand ||
+        !current.data.sourceHash || row.data?.sourceHash !== current.data.sourceHash) return row;
+    const { rawName, variant, brand } = current.data;
+    if (row.name !== (variant ? rawName + ' (' + variant + ')' : rawName)) return row;
+    return { ...row, name: current.name, data: { ...row.data, brand } };
+  });
+}
+
 export function validateProject(data, strict = false, options = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) fail('ไม่พบข้อมูลโครงการ');
   const result = {};

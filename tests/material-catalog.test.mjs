@@ -1,3 +1,4 @@
+import { applyCatalogBrands } from '../src/domain.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,8 +27,22 @@ test('published catalog is reproducible from the downloadable original and prese
   }
 });
 
+test('older built-in prices gain separate brands without changing customized entries or source records',()=>{
+  const current = catalog.items.find(row=>row.data.rawName==='กรรไกรตราช้าง วัสดุอย่างดี ขนาด 8 นิ้ว');
+  const old = {...current,name:current.data.rawName,data:{...current.data,brand:''}};
+  const custom = {...old,version:2};
+  const [updated, unchanged] = applyCatalogBrands([old,custom],catalog.items);
+  assert.equal(updated.name,'กรรไกร วัสดุอย่างดี ขนาด 8 นิ้ว');
+  assert.equal(updated.data.brand,'ตราช้าง');
+  assert.equal(old.data.brand,'');
+  assert.equal(unchanged,custom);
+  assert.equal(catalog.items.find(row=>row.name==='กรรไกรซิกแซก').data.brand,'');
+});
+
 test('prices are exact satang and genuine/equivalent ink remain separate selectable choices', () => {
-  assert.equal(at('เครื่องเขียน', 5).name, 'กบเหลาดินสอ Masterart');
+  assert.equal(at('เครื่องเขียน', 5).name, 'กบเหลาดินสอ');
+  assert.equal(at('เครื่องเขียน', 5).data.brand, 'Masterart');
+  assert.equal(at('เครื่องเขียน', 5).data.rawName, 'กบเหลาดินสอ Masterart');
   assert.equal(at('เครื่องเขียน', 5).data.unitPrice, 600);
   assert.equal(at('เครื่องเขียน', 18).data.unitPrice, 175000);
   assert.equal(at('ราคาหมึก', 7, 'D').data.unitPrice, 120000);

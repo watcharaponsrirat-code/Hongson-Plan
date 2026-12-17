@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, extname, resolve } from 'node:path';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { openDatabase, ROLES, hashPassword, verifyPassword, publicUser } from './src/database.mjs';
-import { mutate, visibleState, totals, DomainError } from './src/domain.mjs';
+import { applyCatalogBrands, mutate, visibleState, totals, DomainError } from './src/domain.mjs';
 import { reportCsvRows } from './src/reports.mjs';
 import { readSchoolReferenceCatalog, prepareReferenceAction } from './src/project-references.mjs';
 
@@ -80,6 +80,7 @@ export function createApplication({dbPath=join(ROOT,'data','hongson-demo.sqlite'
   function view(user,state=store.load()) {
     const safe=visibleState(state,user);
     safe.schoolReferenceCatalog=readSchoolReferenceCatalog();
+    safe.references=applyCatalogBrands(safe.references,materialCatalog.items);
     safe.materialCatalog={...materialCatalog,items:undefined};
     safe.budgets=safe.projects.map(p=>({projectId:p.id,...totals(state,p.id)}));
     const ids=new Set(safe.projects.map(x=>x.id));

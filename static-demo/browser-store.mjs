@@ -226,6 +226,7 @@ export function createBrowserDemo({ domain, references, catalog, materials, publ
   function view(document, user) {
     const state = domain.visibleState(document.state, user);
     state.schoolReferenceCatalog = copy(catalog);
+    if (materials?.items) state.references = domain.applyCatalogBrands(state.references, materials.items);
     if (materials) state.materialCatalog = { version: materials.version, sources: copy(materials.sources), unpricedItems: copy(materials.unpricedItems || []) };
     state.budgets = state.projects.map(project => ({ projectId: project.id, ...domain.totals(document.state, project.id) }));
     const allowed = new Set(state.projects.map(project => project.id));

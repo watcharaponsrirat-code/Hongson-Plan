@@ -22,7 +22,7 @@ function editor(stateOverride = {}) {
     window: { addEventListener() {} },
   });
   const code = source.slice(source.indexOf('\n') + 1, source.lastIndexOf('await startApplication();'));
-  vm.runInContext(code + `\nboot={user:{id:'teacher',name:'ครูทดสอบ',roles:['teacher']}};state=testState;globalThis.editor={projectFields,collectProject,recalcResources,compareProject,requestForm,requestPrintHtml,materialPrices,resourceFromPrice,resourceCard,updateMaterialPricePicker};`, context);
+  vm.runInContext(code + `\nboot={user:{id:'teacher',name:'ครูทดสอบ',roles:['teacher']}};state=testState;globalThis.editor={projectFields,collectProject,recalcResources,compareProject,requestForm,requestPrintHtml,materialPrices,resourceFromPrice,resourceCard,resourceTable,resourcesEditor,updateMaterialPricePicker};`, context);
   return { ...context.editor, listeners, modal };
 }
 const value = value => ({ value: String(value ?? '') });
@@ -157,6 +157,23 @@ test('material picker clears a filtered-out choice and disables adding a stale p
   assert.match(count.textContent,/0/);assert.doesNotMatch(details.innerHTML,/125\.50/);
   search.value='';category.value='หมึกพิมพ์';updateMaterialPricePicker(form,true);
   assert.match(lookup.innerHTML,/หมึกแท้ Canon/);assert.doesNotMatch(lookup.innerHTML,/กระดาษ A4/);
+});
+
+test('brand picker filters the real catalog and only procurement prints the separate brand',()=>{
+  const references=JSON.parse(readFileSync(new URL('../public/material-catalog.json',import.meta.url),'utf8')).items;
+  const ui=editor({references});
+  const rows=ui.materialPrices('กบเหลาดินสอ','เครื่องเขียน','Masterart');
+  assert.ok(rows.length);
+  assert.equal(ui.materialPrices('กบเหลาดินสอ','เครื่องเขียน','Canon').length,0);
+  const item=ui.resourceFromPrice(rows[0]);
+  assert.equal(item.name,'กบเหลาดินสอ');
+  assert.equal(item.brand,'Masterart');
+  const html=ui.resourcesEditor([item]);
+  assert.match(html,/name="priceBrand"/);
+  assert.match(html,/กบเหลาดินสอ · ยี่ห้อ Masterart/);
+  assert.match(html,/name="r.brand"[^>]*value="Masterart"/);
+  assert.doesNotMatch(ui.resourceTable({resources:[item]},false),/Masterart/);
+  assert.match(ui.resourceTable({resources:[item]},true),/<td>Masterart<\/td>/);
 });
 
 test('selected material carries exact satang and source snapshot; reopening shows its saved provenance',()=>{

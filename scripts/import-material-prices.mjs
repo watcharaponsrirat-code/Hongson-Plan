@@ -89,9 +89,32 @@ function cellValue(sheet, coordinate, seen = new Set()) {
   return computed;
 }
 
+// Match reviewed labels only. Keep model numbers, sizes and unknown text intact.
+const labels = [
+  'Masterart','Master Art','Delta','KID-D','DoubleA','Green Leaf','Idea Max','Idea Work',
+  'KCS','RACHADAKORN','STW','COMAX','Kenji','UHU','TOA','Fuji xerox','FUJI','CITIZEN',
+  'KW-TRIO','MAX','D-Day','Bensia','XDD','GOLD Point','Rotring','Marathon','ROBIN',
+  'Panasonic','Snail','NUVO','Unitape','ORCA','FABER-CASTELL','LENCER','My Color',
+  'NIJI','Pencom','YOYO','PILOT','Staedtler','COSMO','KTS','Pentel','STANDARD',
+  'CHANTIAN','Pelikan','SpotLiner','Paper Mate','LANCER','Quantum','Utopia',"G'Soft",
+  'DIAMOND','JUNK','SONY','Big Boom','Benhur','FBT','Butterfly','Artiste','TOTO',
+  'NIPPON','MAGARETTE','TOMMY','KENTON','SAKURA','COLLEEN','DANA','Parker','SASURA',
+  'Daito','Whiz','EPSON','brother','Canon','ซัมซุง','ตราช้าง','ตราม้า','ตราดอกบัว','ตราสิงห์',
+];
+const brandPattern = new RegExp('(?<![a-z0-9])(?:' + labels.map(label => label.replace('ตรา','ตรา *')).join('|') + ')(?![a-z])', 'i');
+function splitBrand(rawName) {
+  const text = rawName.replace('กาวตราช้าง Kenji','กาว Kenji').replace(/ตรา +COLLEEN/i,' COLLEEN');
+  const match = brandPattern.exec(text);
+  if (!match) return { name: rawName, brand: '' };
+  const brand = labels.find(label => label.toLowerCase() === match[0].replace(/^ตรา +/,'ตรา').toLowerCase());
+  const name = text.replace(match[0], ' ')
+    .replace(/\(\s*\)/g,' ').replace(/\s+-([A-Z])/, ' $1').replace(/\s+/g,' ').trim();
+  return name ? { name, brand: brand === 'Master Art' ? 'Masterart' : brand } : { name: rawName, brand: '' };
+}
+
 export function buildMaterialCatalog(raw, { sourceFile = 'ราคาเครื่องเขียน 2569 (2).xlsx', edition = '2569', downloadUrl = 'downloads/material-prices-2569.xlsx' } = {}) {
   const sheets = readWorkbook(raw), sha256 = createHash('sha256').update(raw).digest('hex');
-  const version = `materials-${edition}-${sha256.slice(0, 16)}`, items = [], unpricedItems = [], issues = [];
+  const version = `materials-${edition}-${sha256.slice(0, 16)}-brands1`, items = [], unpricedItems = [], issues = [];
   const expected = ['เครื่องเขียน', 'ราคาหมึก'];
   for (const name of expected) if (!sheets.some(sheet => sheet.name === name)) throw new Error(`ไม่พบชีตที่ต้องใช้: ${name}`);
   for (const sheet of sheets.filter(sheet => expected.includes(sheet.name))) {
@@ -106,12 +129,13 @@ export function buildMaterialCatalog(raw, { sourceFile = 'ราคาเคร�
       for (const [column, variant] of columns) {
         const value = cellValue(sheet, `${column}${row}`), cents = typeof value === 'number' ? Math.round(value * 100) : null;
         const numeric = Number.isSafeInteger(cents) && cents >= 0 && Math.abs(value * 100 - cents) < 0.00001;
+        const material = splitBrand(name);
         const item = {
           id: `material:${sha256.slice(0, 16)}:${sheet.name === 'เครื่องเขียน' ? 'stationery' : 'ink'}:${row}:${column}`,
           kind: 'price', code: `${sheet.name === 'เครื่องเขียน' ? 'ST' : 'INK'}-${sequence}${variant ? `-${column}` : ''}`,
-          name: variant ? `${name} (${variant})` : name,
+          name: variant ? `${material.name} (${variant})` : material.name,
           origin: `${sourceFile} · ${sheet.name} · ${column}${row}`, edition, isDemo: false, version: 1,
-          data: { spec: variant, brand: '', unit, unitPrice: numeric ? cents : null, source: '', priceVersion: edition, priceDate: '', category: sheet.name, variant, sourceFile, sourceSheet: sheet.name, sourceRow: row, sourceColumn: column, sourceHash: sha256, rawName: name, rawPriceText: String(value ?? '') },
+          data: { spec: variant, brand: material.brand, unit, unitPrice: numeric ? cents : null, source: '', priceVersion: edition, priceDate: '', category: sheet.name, variant, sourceFile, sourceSheet: sheet.name, sourceRow: row, sourceColumn: column, sourceHash: sha256, rawName: name, rawPriceText: String(value ?? '') },
         };
         if (numeric) items.push(item);
         else {
