@@ -9,6 +9,7 @@ import { buildPages } from '../scripts/build-pages.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const inputs = [
+  'public/activities-2569-2570.pages.json', 'public/procurement-template.js', 'static-demo/procurement-zip.js',
   'public/app.js', 'public/grants-2570.pages.json', 'public/grant-model.js', 'public/allotment-workbook.js', 'public/style.css', 'public/project-template.js', 'public/dashboard.js',
   'public/reference-picker.js', 'public/school-reference-data.example.json',
   'public/school-reference-data.pages.json',
@@ -142,4 +143,31 @@ test('unsupported browser shows a human-readable error instead of an endless loa
   await new Script(scriptFrom(html)).runInNewContext({ document, console: { error() {} } });
   assert.equal(displayed[0], 'เปิดระบบงานแผนไม่สำเร็จ');
   assert.match(displayed[1], /เบราว์เซอร์นี้ยังไม่รองรับ/);
+});
+
+test('public procurement page lists approved records and exports filtered workbooks without login or server calls',async()=>{
+  const {html}=buildPages({root,output:false});
+  const elements=new Map(),buttons=[{},{}],controls=[{value:'approved'},{value:''},{value:''},{value:''}];
+  const get=key=>{
+    if(!elements.has(key))elements.set(key,{isConnected:true,value:'',style:{},querySelector:get,querySelectorAll:q=>q==='select'?controls:buttons,addEventListener(){},append(){},replaceChildren(){},setAttribute(){},click(){},remove(){}});
+    return elements.get(key);
+  };
+  const document={...get('document'),getElementById:id=>get('#'+id),createElement:get,head:get('head'),body:get('body')};
+  let saved;
+  const context={document,crypto,structuredClone,location:{pathname:'/Hongson-Plan/',search:'?view=procurement'},window:get('window'),sessionStorage:{},console,URLSearchParams,TextEncoder,Blob,setTimeout(){},URL:{createObjectURL(blob){saved=blob;return 'blob:test'}}};
+  await new Script(scriptFrom(html)).runInNewContext(context);
+  assert.match(get('#app').innerHTML,/กิจกรรมที่อนุมัติแล้ว/);
+  assert.match(get('[role=status]').textContent,/626 กิจกรรม/);
+  controls[1].value='2570';controls[1].oninput();
+  assert.match(get('[role=status]').textContent,/299 กิจกรรม/);
+  get('[data-excel]').onclick();
+  assert.equal(get('a').download,'activities-2570-299.xlsx');
+  const bytes=Buffer.from(await saved.arrayBuffer());
+  assert.equal(bytes.readUInt32LE(0),0x04034b50);
+  assert.ok(bytes.includes(Buffer.from('A1:P302')));
+  controls[1].value='2569';controls[1].oninput();
+  get('[data-json]').onclick();
+  const data=JSON.parse(await saved.text());
+  assert.equal(data.rows.length,327);
+  assert.ok(data.rows.every(r=>r.values.length===16&&r.values[1]===2569&&r.values[8]==='อนุมัติ'));
 });

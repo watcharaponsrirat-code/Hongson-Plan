@@ -14,6 +14,7 @@ $relativePaths = @(
     'Start-Hongson.cmd', 'Start-Hongson.ps1',
     'Start-Hongson-Share.cmd', 'Start-Hongson-Share.ps1',
     'Stop-Hongson-Share.cmd', 'Stop-Hongson-Share.ps1',
+    'public/activities-2569-2570.pages.json', 'public/procurement-template.js', 'static-demo/procurement-zip.js',
     'public/index.html', 'public/app.js', 'public/grants-2570.pages.json', 'public/grant-model.js', 'public/allotment-workbook.js', 'public/style.css',
     'public/project-template.js', 'public/reference-picker.js', 'public/dashboard.js',
     'public/school-reference-data.example.json', 'public/school-reference-data.pages.json',

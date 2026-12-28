@@ -18,7 +18,7 @@ function funding(value,other){
   return detail?'อื่น ๆ ('+detail+')':'';
 }
 function record(id,d,status,budget,type,lines=[]){
-  const [lead='',...team]=String(d.responsible||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+  const [lead='',...team]=String(d.responsible||'').split(/[,;\n]+|\s+(?:และ\s*)?(?=นางสาว|นาง|นาย)/).map(x=>x.trim()).filter(Boolean);
   const code=d.strategicProjectReference?.code||d.strategicProjectId?.match(/^strategicProject:(.+)$/)?.[1];
   const project=d.strategicProjectName||'';
   const values=[id,Number(d.fiscalYear)||'',code&&project&&!project.includes(code)?code+' '+project:project,d.title,d.administrationGroup,d.group,budget,type,status,lead,team.join('; '),
@@ -49,7 +49,10 @@ export function liveRecords(state){
 
 // Archive text cannot establish approval. Never infer a checked box from a list of options.
 export function archiveRecord(file,rows){
-  const paragraphs=rows.map(([,text])=>text.trim()).join('\n');
+  const paragraphs=rows.map(([,text])=>text.trim()).join('\n')
+    .replace(/^ชื่อกิจกรรม/,'1. ชื่อกิจกรรม').replace(/\nชื่อผู้รับผิดชอบกิจกรรม/,'\n2. ชื่อผู้รับผิดชอบกิจกรรม')
+    .replace(/([^\n])4\.\s*สนองกลยุทธ์/g,'$1\n4. สนองกลยุทธ์')
+    .replaceAll('','้').replaceAll('','่').replaceAll('','์');
   const section=(n,end=n+1)=>{
     const re=new RegExp('(?:^|\\n)\\s*'+n+'[.)](?!\\d)([\\s\\S]*?)(?=\\n\\s*'+end+'[.)](?!\\d))');
     return paragraphs.match(re)?.[1].trim()||'';
@@ -62,9 +65,10 @@ export function archiveRecord(file,rows){
   const timing=section(16).split('\n');
   const money=section(17).match(/งบประมาณ[^\d]*?([\d,]+(?:\.\d{1,2})?)\.*\s*บาท/);
   const checked=[...section(17).matchAll(/[☑✓✔þ]\s*(อุดหนุน|กิจกรรมพัฒนาผู้เรียน|บำรุงการศึกษา|ระดมทรัพยากร)/g)];
+  const projectText=section(3).replace(/^ชื่อโครงการ\s*[:：]?\s*/,'').replace(/^(?:ที่\s*)?โครงการที่\s*/,'').split(/\n(?:ข้อที่|กลยุทธ์ที่|[45]\.\s)/)[0].trim();
   const d={title,fiscalYear:file.year,term:period?.[1],academicYear:period?.[2],
     group:file.group.replace(/^\d+\.\s*/,''),administrationGroup:group?'กลุ่มบริหารงาน'+group:'',
-    responsible:owner.split(/กลุ่มบริหาร|กลุ่มสาระ/)[0].trim(),strategicProjectName:section(3).replace(/^ชื่อโครงการ\s*[:：]?\s*/,'').replace(/^โครงการที่\s*/,''),
+    responsible:owner.split(/กลุ่มบริหาร|กลุ่มสาระ/)[0].trim(),strategicProjectName:projectText.length<=250?projectText:'',
     procurementMonth:timing.find(t=>t.includes('จัดซื้อ')),activityMonth:timing.find(t=>t.includes('จัดกิจกรรม')),
     rationale:section(12).replace(/^หลักการและเหตุผล\s*/,''),objectives:section(13).replace(/^วัตถุประสงค์\s*/,'')};
   const row=record('ARC-'+file.id,d,file.evidence?.approved?'อนุมัติ':'',money?Number(money[1].replaceAll(',','')):'',checked.length===1?checked[0][1]:'');

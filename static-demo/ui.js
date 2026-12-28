@@ -26,8 +26,23 @@ const demoStorageNote = 'ข้อมูลเก็บเฉพาะเบร�
 const demoReferenceNote = `ข้อมูลอ้างอิงโรงเรียน ${__catalog.items.length} รายการ และบัญชีราคาวัสดุ ${__materials.items.length} ตัวเลือก พร้อมไฟล์ราคาเครื่องเขียน 2569`;
 const localAccessNote = 'พื้นที่ส่วนบุคคลในเครื่องนี้ ผู้ที่เข้าถึงเบราว์เซอร์สามารถเลือกผู้ใช้งานได้ การเลือกชื่อและบทบาทเป็นการบันทึกผู้ดำเนินงาน หากต้องการบัญชีและสิทธิ์แยกสำหรับหลายคน ให้ใช้ระบบเซิร์ฟเวอร์';
 projectStorageNote = 'บันทึกในเบราว์เซอร์นี้เมื่อกดบันทึกฉบับร่าง';
+function showPublishedActivities(panel){
+  activityDownloads(panel,__activities,rows=>{
+    try{
+      const output=__activityZip.browserWorkbook(__activitySheets.filledTemplate(__activityTemplate,rows));
+      const years=[...new Set(rows.map(r=>r.values[1]))].sort().join('-');
+      demoDownload('activities-'+years+'-'+rows.length+'.xlsx',output,output.type);
+    }catch(error){showError(error)}
+  });
+}
 const startWorkspace=startApplication;
 startApplication=async function(){
+  if(new URLSearchParams(location.search).get('view')==='procurement'){
+    app.innerHTML='<main class="content">'+heading('กิจกรรมที่อนุมัติแล้ว','โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ · ปีงบประมาณ 2569 และ 2570','<a href="?workspace=1">เปิดพื้นที่ทำงาน</a>')+
+      '<section class="panel" id="procurement-export"></section></main>';
+    showPublishedActivities($('#procurement-export'));
+    return;
+  }
   if(new URLSearchParams(location.search).get('view')!=='allocations') return startWorkspace();
   const sums=Array(10).fill(0);
   for(const row of __publishedGrants)row.amounts.forEach((v,i)=>sums[i]+=v);
@@ -38,7 +53,7 @@ startApplication=async function(){
     '<section class="panel panel-body"><h2>รายละเอียดตามกิจกรรม</h2><div class="table-wrap"><table><thead><tr><th>กลุ่มงาน</th><th>กิจกรรม</th><th>2/2569</th><th>1/2570</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div></section></main>';
 };
 function localWelcome(body) {
-  return `<div class="login"><div class="login-hero"><div class="brand"><div class="brand-mark">H</div><div><strong>ห้องสอนศึกษา</strong><small>PLAN & BUDGET</small></div></div><div class="login-story"><div class="eyebrow">งานแผนและงบประมาณ</div><h1>วางแผนชัดเจน<br>ติดตามได้ทุกขั้นตอน</h1><p>จัดทำโครงการ เลือกวัสดุจากบัญชีราคา และติดตามงบประมาณพร้อมเอกสารประกอบ</p></div><div class="login-footer">โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ</div></div><div class="login-form-wrap"><div><p><a href="?view=allocations">ดูยอดงบจัดสรรปี 2570</a></p>${body}</div></div></div>`;
+  return `<div class="login"><div class="login-hero"><div class="brand"><div class="brand-mark">H</div><div><strong>ห้องสอนศึกษา</strong><small>PLAN & BUDGET</small></div></div><div class="login-story"><div class="eyebrow">งานแผนและงบประมาณ</div><h1>วางแผนชัดเจน<br>ติดตามได้ทุกขั้นตอน</h1><p>จัดทำโครงการ เลือกวัสดุจากบัญชีราคา และติดตามงบประมาณพร้อมเอกสารประกอบ</p></div><div class="login-footer">โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ</div></div><div class="login-form-wrap"><div><p><a href="?view=procurement">ดึงข้อมูลพัสดุ ปี 2569–2570</a></p><p><a href="?view=allocations">ดูยอดงบจัดสรรปี 2570</a></p>${body}</div></div></div>`;
 }
 renderSetup = function(message = '') {
   app.innerHTML = localWelcome(`<form id="local-setup-form" class="login-form"><h2>ตั้งค่าพื้นที่ทำงาน</h2><p>กรอกชื่อผู้ดูแลเพื่อเริ่มบันทึกงานแผนในเบราว์เซอร์นี้</p>${input('name','ชื่อผู้ใช้งาน *','','text','required maxlength="200" autocomplete="name"')}${input('username','ชื่อบัญชี *','','text','required pattern="[a-zA-Z0-9_.\\-]{3,64}" minlength="3" maxlength="64" placeholder="เช่น watcharapon" autocomplete="username"')}<p class="form-help">ชื่อบัญชีใช้ตัวอักษรอังกฤษ ตัวเลข จุด ขีดกลาง หรือขีดล่าง 3–64 ตัว</p><div class="error" role="alert">${esc(message)}</div><button type="submit" class="primary">สร้างพื้นที่ทำงาน</button><div class="demo-accounts"><p>${esc(demoStorageNote)}</p><p>${esc(localAccessNote)}</p><p>${esc(demoReferenceNote)}</p></div></form>`);
@@ -64,7 +79,7 @@ render = function() {
   if (!boot?.user) return;
   const footer = $('.sidebar-foot');
   if (footer) footer.textContent = 'งานแผนและงบประมาณ · บันทึกในเครื่อง';
-  $('.topbar').insertAdjacentHTML('afterend', `<section class="browser-demo-bar" aria-label="พื้นที่ทำงานในเครื่อง"><div><strong>บันทึกอัตโนมัติเมื่อกดบันทึก</strong><span>ข้อมูลในเบราว์เซอร์นี้ · สำรองไฟล์เพื่อย้ายเครื่องหรือเก็บรักษา</span></div><div class="actions">${btn('สำรองข้อมูล', 'demo-backup', '', 'small')}${btn('นำเข้าไฟล์สำรอง', 'demo-import', '', 'small')}</div></section>`);
+  $('.topbar').insertAdjacentHTML('afterend', `<section class="browser-demo-bar" aria-label="พื้นที่ทำงานในเครื่อง"><div><strong>บันทึกอัตโนมัติเมื่อกดบันทึก</strong><span>ข้อมูลในเบราว์เซอร์นี้ · สำรองไฟล์เพื่อย้ายเครื่องหรือเก็บรักษา</span></div><div class="actions"><a href="?view=procurement">ข้อมูลพัสดุ 2569–2570</a>${btn('สำรองข้อมูล', 'demo-backup', '', 'small')}${btn('นำเข้าไฟล์สำรอง', 'demo-import', '', 'small')}</div></section>`);
   const exitButton = $('[data-action=logout]');
   if (exitButton) exitButton.textContent = 'เปลี่ยนผู้ใช้งาน';
 };

@@ -1,3 +1,4 @@
+import { templateText } from '../src/procurement-workbook.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -96,6 +97,10 @@ export function buildPages({ root = defaultRoot, output, catalogPath = 'public/s
   root = resolve(root);
   const catalog = JSON.parse(read(root, catalogPath));
   validateCatalog(catalog);
+  const activities=JSON.parse(read(root,'public/activities-2569-2570.pages.json'));
+  if(activities.scope!=='approved'||activities.headers.length!==16||!activities.rows.length||
+    activities.rows.some(r=>r.values.length!==16||r.values[8]!=='อนุมัติ'||![2569,2570].includes(r.values[1])||r.duplicates||!r.values[0])||
+    new Set(activities.rows.map(r=>r.values[0])).size!==activities.rows.length)throw Error('Invalid published procurement activities');
   const materials = JSON.parse(read(root, 'public/material-catalog.json'));
   if (materials.schemaVersion !== 1 || !materials.version || !Array.isArray(materials.items) || !materials.items.length || materials.items.some(row => row.kind !== 'price' || !Number.isSafeInteger(row.data?.unitPrice) || row.data.unitPrice < 0) || new Set(materials.items.map(row=>row.id)).size !== materials.items.length) throw new Error('Invalid material price catalog');
   let referenceSource = read(root, 'src/project-references.mjs');
@@ -120,6 +125,10 @@ if (typeof structuredClone !== 'function' || typeof globalThis.crypto?.randomUUI
 }
 const __catalog = ${JSON.stringify(catalog)};
 const __publishedGrants = ${JSON.stringify(JSON.parse(read(root,'public/grants-2570.pages.json')))};
+const __activities = ${JSON.stringify(activities)};
+const __activityTemplate = new Map(${JSON.stringify(templateText())});
+${factory('__activitySheets', read(root,'public/procurement-template.js'))}
+${factory('__activityZip', read(root,'static-demo/procurement-zip.js'))}
 const __materials = ${JSON.stringify(materials)};
 const __crypto = { randomUUID: () => globalThis.crypto.randomUUID() };
 ${factory('__template', read(root, 'public/project-template.js'))}
