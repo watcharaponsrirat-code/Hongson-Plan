@@ -9,6 +9,19 @@ import xlrd
 from openpyxl.utils import get_column_letter
 from pypdf import PdfReader
 
+def word_text(paragraph):
+    chunks=[]
+    for node in paragraph.iter():
+        tag=node.tag.split('}')[-1]
+        if tag=='t':chunks.append(node.text or '')
+        elif tag in ('tab','br'):chunks.append(' ')
+        elif tag=='sym':
+            attrs={k.split('}')[-1]:v for k,v in node.attrib.items()}
+            symbol=(attrs.get('font','').lower(),attrs.get('char','').upper().removeprefix('F0').removeprefix('00'))
+            if symbol in {('wingdings 2','52'),('wingdings','FE')}:chunks.append('☑')
+            elif symbol in {('wingdings 2','A3'),('wingdings','A8'),('wingdings','6F'),('webdings','63')}:chunks.append('☐')
+    return ''.join(chunks)
+
 def extract(raw):
     rows=[]
     def add(loc,text):
@@ -29,7 +42,7 @@ def extract(raw):
             for part in ['word/document.xml']+sorted(n for n in z.namelist() if re.fullmatch(r'word/(header\d+|footer\d+|footnotes|endnotes)\.xml',n)):
                 label='ย่อหน้า' if part=='word/document.xml' else Path(part).stem
                 for i,p in enumerate(xml(part).findall('.//{*}p'),1):
-                    add(f'{label} {i}', ''.join((t.text or '') if t.tag.endswith('}t') else ' ' for t in p.iter() if t.tag.endswith(('}t','}tab','}br'))))
+                    add(f'{label} {i}', word_text(p))
             if not rows:
                 links={r.get('Id'):r.get('Target') for r in xml('word/_rels/document.xml.rels')}
                 for i,pic in enumerate(xml('word/document.xml').findall('.//{*}blip'),1):
@@ -73,6 +86,7 @@ def build():
     js="import {listArchive} from './src/project-archive.mjs';console.log(JSON.stringify([...(await listArchive('references')).values()]))"
     files=json.loads(subprocess.check_output(['node','--input-type=module','-e',js]))
     db=sqlite3.connect('data/archive-evidence.sqlite')
+    refresh_symbols=db.execute('PRAGMA user_version').fetchone()[0]<1
     db.execute('CREATE TABLE IF NOT EXISTS evidence(id TEXT PRIMARY KEY,sha TEXT,mtime INTEGER,size INTEGER,kind TEXT,body TEXT,extracted TEXT,error TEXT)')
     for i,file in enumerate(files,1):
         path=Path('\\\\?\\'+str(ROOT/file['path'])) if os.name=='nt' else ROOT/file['path']
@@ -86,7 +100,8 @@ def build():
             size=stat.st_size
             raw=path.read_bytes()
             sha=hashlib.sha256(raw).hexdigest()
-            if db.execute("SELECT 1 FROM evidence WHERE id=? AND sha=? AND mtime=? AND error=''",(fid,sha,mtime)).fetchone():continue
+            cached=db.execute("SELECT kind FROM evidence WHERE id=? AND sha=? AND mtime=? AND error=''",(fid,sha,mtime)).fetchone()
+            if cached and not (refresh_symbols and cached[0]=='docx'):continue
             kind,rows=extract(raw)
             if not rows:error='No text'
         except Exception as e:
@@ -94,6 +109,7 @@ def build():
             print(i,error,flush=True)
         db.execute('INSERT OR REPLACE INTO evidence VALUES(?,?,?,?,?,?,?,?)',(fid,sha,mtime,size,kind,json.dumps(rows,ensure_ascii=False),datetime.datetime.now(datetime.timezone.utc).isoformat(),error))
         if i%50==0:db.commit();print(i,flush=True)
+    if refresh_symbols:db.execute('PRAGMA user_version=1')
     db.commit()
     print(db.execute('SELECT kind,count(*),sum(error!="") FROM evidence GROUP BY kind').fetchall())
     db.close()

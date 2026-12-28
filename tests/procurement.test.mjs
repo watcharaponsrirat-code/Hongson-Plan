@@ -98,3 +98,14 @@ test('activity download panel switches to archive, filters, paginates and displa
   assert.ok(preview.includes('&lt;ทดสอบ'));
   $('[data-excel]').onclick();assert.match(context.location.href,/scope=archive.*q=ARC-10&format=xlsx/);
 });
+
+test('funding names follow explicit markers and preserve named other sources',async()=>{
+  const {archiveFunding}=await import('../src/procurement.mjs');
+  for(const mark of ['☑','🗹','R','þ','✓','✔','\uF052','\uF0FE']){
+    assert.equal(archiveFunding('ประเภทงบประมาณ ☐ อุดหนุน '+mark+' กิจกรรมพัฒนาผู้เรียน ☐ อื่นๆ'),'กิจกรรมพัฒนาผู้เรียน');
+  }
+  assert.equal(archiveFunding('☑ อื่น ๆ (ระบุ..เงินสวัสดิการ..)'),'เงินสวัสดิการ');
+  assert.equal(archiveFunding('☑ อื่น ๆ (ระบุ...........)'),'อื่น ๆ');
+  assert.equal(archiveFunding('☑ อุดหนุน ☑ บำรุงการศึกษา'),'');
+  assert.equal(archiveFunding('☐ อุดหนุน ☐ ระดมทรัพยากร'),'');
+});

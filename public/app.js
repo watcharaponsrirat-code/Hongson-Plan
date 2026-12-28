@@ -419,7 +419,7 @@ function activityDownloads(panel,published=null,saveExcel=null){
   panel.innerHTML=`<div class="panel-header"><h2>ข้อมูลกิจกรรมสำหรับงานพัสดุ</h2><span class="badge approved">16 ช่อง + งบย่อย</span></div>
     <div class="archive-controls">${select('scope','ชุดข้อมูล',scopes,'approved',null)}
     ${select('year','ปีงบประมาณ',[],'','ทุกปี')}${select('term','ภาคเรียน',[],'','ทุกภาคเรียน')}${select('group','หน่วยงาน',[],'','ทุกหน่วยงาน')}</div>
-    <div class="actions">${input('q','ค้นหากิจกรรม โครงการ หรือผู้รับผิดชอบ','','search','placeholder="พิมพ์เพื่อค้นหา"')}
+    <div class="actions">${input('q','ค้นหากิจกรรม โครงการ ประเภทงบ หรือผู้รับผิดชอบ','','search','placeholder="พิมพ์เพื่อค้นหา"')}
     <button type="button" class="primary" data-excel disabled>ดาวน์โหลด Excel</button><button type="button" data-json disabled>ดาวน์โหลด JSON</button></div>
     <p class="form-help" data-note></p><p role="status"></p><div class="table-wrap"></div>
     <div class="actions" data-pages hidden><button type="button">ก่อนหน้า</button><span></span><button type="button">ถัดไป</button></div>`;
@@ -433,12 +433,12 @@ function activityDownloads(panel,published=null,saveExcel=null){
   }
   function draw(){
     const q=query.value.toLowerCase().trim();
-    filtered=data.rows.filter(({values:v})=>(!year.value||year.value===String(v[1]))&&(!term.value||term.value===v[11])&&(!group.value||group.value===v[5])&&[0,2,3,4,5,9,10].map(i=>v[i]).join(' ').toLowerCase().includes(q));
+    filtered=data.rows.filter(({values:v})=>(!year.value||year.value===String(v[1]))&&(!term.value||term.value===v[11])&&(!group.value||group.value===v[5])&&[0,2,3,4,5,7,9,10].map(i=>v[i]).join(' ').toLowerCase().includes(q));
     const count=filtered.filter(r=>!r.duplicates).length;
     status.textContent=`พบ ${filtered.length} กิจกรรม · ดาวน์โหลดได้ ${count} กิจกรรม`+(count!==filtered.length?' • แยกรายการซ้ำไว้ให้ตรวจต้นฉบับ':'');
     excel.disabled=json.disabled=!count;
-    table.innerHTML=filtered.length?`<table><thead><tr><th>ปี / ภาคเรียน</th><th>กิจกรรม / หน่วยงาน</th><th class="number">งบทั้งกิจกรรม (บาท)</th><th>สถานะ / ข้อมูลที่ขาด</th><th>ดึงข้อมูล</th></tr></thead><tbody>${filtered.slice(offset,offset+10).map(({values:v,missing,duplicates},i)=>`<tr>
-      <td>${esc(v[1])}<br>${esc(v[11])}</td><td><strong>${esc(v[3])}</strong><br>${esc(v[5])}</td><td class="number">${v[6]===''?'—':money(Math.round(v[6]*100))}</td>
+    table.innerHTML=filtered.length?`<table><thead><tr><th>ปี / ภาคเรียน</th><th>กิจกรรม / หน่วยงาน</th><th>ประเภทงบประมาณ</th><th class="number">งบทั้งกิจกรรม (บาท)</th><th>สถานะ / ข้อมูลที่ขาด</th><th>ดึงข้อมูล</th></tr></thead><tbody>${filtered.slice(offset,offset+10).map(({values:v,missing,duplicates},i)=>`<tr>
+      <td>${esc(v[1])}<br>${esc(v[11])}</td><td><strong>${esc(v[3])}</strong><br>${esc(v[5])}</td><td>${esc(v[7]||(v[6]===0?'งบ 0 บาท · ไม่ระบุประเภท':'ไม่ระบุประเภท'))}</td><td class="number">${v[6]===''?'—':money(Math.round(v[6]*100))}</td>
       <td>${esc(v[8]||'ยังไม่ยืนยัน')} ${duplicates?'<strong>พบ '+duplicates+' ฉบับ</strong>':''}<br><small>${esc(missing.join(' · '))}</small></td>
       <td><button type="button" class="small" data-view="${offset+i}">ดูข้อมูล</button> ${duplicates?'':published?`<button type="button" class="small" data-single="${offset+i}">Excel</button>`:`<a download href="${esc(endpoint+'?'+new URLSearchParams({scope:scope.value,id:v[0],format:'xlsx'}))}">Excel</a>`}</td></tr>`).join('')}</tbody></table>`:empty('ยังไม่พบกิจกรรม',scope.value==='approved'?'เลือกคลังย้อนหลังเพื่อดูเอกสารเดิม หรือให้งานแผนตรวจข้อมูลบังคับและสถานะอนุมัติ':'ลองเปลี่ยนปี ภาคเรียน หรือคำค้น');
     pager.hidden=filtered.length<=10;prev.disabled=!offset;next.disabled=offset+10>=filtered.length;

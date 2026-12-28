@@ -184,7 +184,7 @@ export function createApplication({dbPath=join(ROOT,'data','hongson-demo.sqlite'
             (!params.get('term')||v[11]===params.get('term'))&&
             (!params.get('group')||v[5]===params.get('group'))&&
             (!params.get('id')||v[0]===params.get('id'))&&
-            (!q||[v[0],v[2],v[3],v[4],v[5],v[9],v[10]].join(' ').toLowerCase().includes(q)));
+            (!q||[v[0],v[2],v[3],v[4],v[5],v[7],v[9],v[10]].join(' ').toLowerCase().includes(q)));
           if(params.get('format')==='xlsx'){
             const data=procurementWorkbook(rows.filter(r=>!r.duplicates),scope!=='approved');
             res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="activities-'+scope+'.xlsx"','Cache-Control':'no-store'});

@@ -56,3 +56,12 @@ test('only the confirmed file and year inherit approval, without inventing the f
     assert.equal(row.missing.includes('สถานะโครงการ'),!status);
   }
 });
+
+test('supplemental material sheets require a marked type, period, title and positive total',async()=>{
+  const {sheetFunding}=await import('../src/archive-evidence.mjs');
+  const file={year:'2570',group:'วิชาการ'};
+  const rows=['A2 โครงการเปิดบ้าน','A3 ภาคเรียนที่ 2 / 2569','A6 1 | G6 ( /) เงินอุดหนุน','A31 รวม | F31 1000.0'].map(t=>['หน้าแรก · แถว 1',t]);
+  assert.deepEqual(sheetFunding(file,rows),[[JSON.stringify(['2570','วิชาการ','2/2569','เปิดบ้าน',1000]),'อุดหนุน']]);
+  assert.deepEqual(sheetFunding(file,rows.slice(0,3)),[]);
+  assert.deepEqual(sheetFunding(file,[...rows,['หน้าแรก · แถว 7','A7 2 | G7 þ เงินกิจกรรมฯ']]),[]);
+});
