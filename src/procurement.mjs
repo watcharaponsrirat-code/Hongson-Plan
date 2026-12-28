@@ -80,11 +80,15 @@ export function archiveRecord(file,rows){
   const money=section(17).match(/งบประมาณ[^\d]*?([\d,]+(?:\.\d{1,2})?)\.*\s*บาท/);
   const type=archiveFunding(paragraphs.includes('ประเภทงบประมาณ')?paragraphs:section(17));
   const projectText=section(3).replace(/^ชื่อโครงการ\s*[:：]?\s*/,'').replace(/^(?:ที่\s*)?โครงการที่\s*/,'').split(/\n(?:ข้อที่|กลยุทธ์ที่|[45]\.\s)/)[0].trim();
+  // Word may keep successive headings and numbered items in a single paragraph.
+  const objectives=section(13).replace(/^วัตถุประสงค์\s*/,'') ||
+    paragraphs.match(/13[.)]\s*วัตถุประสงค์\s*([\s\S]*?)(?=14[.)](?:1[.)]?)?\s*เป้าหมาย)/)?.[1]
+      .trim().replace(/\s+(?=13\.\d+\.?\s*เพื่อ)/g,'\n') || '';
   const d={title,fiscalYear:file.year,term:period?.[1],academicYear:period?.[2],
     group:file.group.replace(/^\d+\.\s*/,''),administrationGroup:group?'กลุ่มบริหารงาน'+group:'',
     responsible:owner.split(/กลุ่มบริหาร|กลุ่มสาระ/)[0].trim(),strategicProjectName:projectText.length<=250?projectText:'',
     procurementMonth:timing.find(t=>t.includes('จัดซื้อ')),activityMonth:timing.find(t=>t.includes('จัดกิจกรรม')),
-    rationale:section(12).replace(/^หลักการและเหตุผล\s*/,''),objectives:section(13).replace(/^วัตถุประสงค์\s*/,'')};
+    rationale:section(12).replace(/^หลักการและเหตุผล\s*/,''),objectives};
   const row=record('ARC-'+file.id,d,file.evidence?.approved?'อนุมัติ':'',money?Number(money[1].replaceAll(',','')):'',type);
   row.origin=file.name;
   return row;

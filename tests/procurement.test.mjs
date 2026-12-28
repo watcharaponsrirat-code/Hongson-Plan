@@ -109,3 +109,12 @@ test('funding names follow explicit markers and preserve named other sources',as
   assert.equal(archiveFunding('☑ อุดหนุน ☑ บำรุงการศึกษา'),'');
   assert.equal(archiveFunding('☐ อุดหนุน ☐ ระดมทรัพยากร'),'');
 });
+
+test('objective boundaries survive inline Word headings and missing section 14 title',()=>{
+  const file={id:'inline',year:'2570',group:'งาน'};
+  for(const end of ['14. เป้าหมาย','14.1 เป้าหมายเชิงปริมาณ','14.1.เป้าหมายเชิงปริมาณ']){
+    const rows=['1. ชื่อกิจกรรม ทดลอง','2. ชื่อผู้รับผิดชอบกิจกรรม ครู ก','3. ชื่อโครงการ ตัวอย่าง','4. กลยุทธ์',
+      '12. หลักการและเหตุผล ข้อความเดิม13. วัตถุประสงค์','13.1 เพื่อเรียนรู้   13.2 เพื่อฝึกปฏิบัติ'+end,'ข้อมูลเป้าหมาย'].map(value=>['',value]);
+    assert.equal(archiveRecord(file,rows).values[15],'13.1 เพื่อเรียนรู้\n13.2 เพื่อฝึกปฏิบัติ');
+  }
+});
