@@ -1,4 +1,7 @@
 import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { listArchive, archivePath } from './src/project-archive.mjs';
+import { evidenceIndex } from './src/archive-evidence.mjs';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, extname, resolve } from 'node:path';
@@ -6,6 +9,8 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { openDatabase, ROLES, hashPassword, verifyPassword, publicUser } from './src/database.mjs';
 import { applyCatalogBrands, mutate, visibleState, totals, DomainError } from './src/domain.mjs';
 import { reportCsvRows } from './src/reports.mjs';
+import { headers as activityHeaders, liveRecords } from './src/procurement.mjs';
+import { procurementWorkbook } from './src/procurement-workbook.mjs';
 import { readSchoolReferenceCatalog, prepareReferenceAction } from './src/project-references.mjs';
 
 const ROOT=dirname(fileURLToPath(import.meta.url));
@@ -16,7 +21,10 @@ const day=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'num
 const csvCell=value=>{let s=String(value??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
 const csv=rows=>'\ufeff'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');
 
-export function createApplication({dbPath=join(ROOT,'data','hongson-demo.sqlite'),seed=false}={}) {
+export function createApplication({dbPath=join(ROOT,'data','hongson-demo.sqlite'),seed=false,archiveRoot=join(ROOT,'references')}={}) {
+  const canReadArchive = user => has(user,'planner','plan_head','director','admin');
+  let archive;
+  const evidence=evidenceIndex(join(archiveRoot,'..','data','archive-evidence.sqlite'));
   const store=openDatabase(dbPath,seed), db=store.db, attempts=new Map();
   const materialPath=join(ROOT,'public','material-catalog.json');
   const materialCatalog=existsSync(materialPath)?JSON.parse(readFileSync(materialPath,'utf8')):{schemaVersion:1,version:'unavailable',items:[],sources:[],issues:[]};
@@ -158,7 +166,54 @@ export function createApplication({dbPath=join(ROOT,'data','hongson-demo.sqlite'
       }
       if(url.pathname.startsWith('/api/')) {
         const {user,session}=requireAuth(req);
-        if(req.method==='GET'&&url.pathname==='/api/bootstrap')return json(res,200,{user:publicUser(user),users:store.users().map(u=>has(user,'admin')?publicUser(u):{id:u.id,name:u.name,username:u.username,roles:u.roles}),state:view(user),csrf:session.csrf,integrations:{sheets:false,phone:false}});
+        if(req.method==='GET'&&url.pathname==='/api/bootstrap')return json(res,200,{user:publicUser(user),users:store.users().map(u=>has(user,'admin')?publicUser(u):{id:u.id,name:u.name,username:u.username,roles:u.roles}),state:view(user),csrf:session.csrf,integrations:{sheets:false,phone:false,archive:canReadArchive(user)}});
+        if(req.method==='GET' && url.pathname==='/api/procurement-activities'){
+          if(!has(user,'procurement','planner','plan_head','director','admin'))fail(403,'ไม่มีสิทธิ์ดึงข้อมูลกิจกรรม');
+          const params=url.searchParams, scope=params.get('scope')||'approved';
+          if(!['approved','archive','review'].includes(scope))fail(400,'ประเภทข้อมูลไม่ถูกต้อง');
+          if(scope==='review'&&!canReadArchive(user))fail(403,'เฉพาะผู้ตรวจสอบแผน');
+          const records=scope==='archive'?[]:liveRecords(store.load());
+          if(scope!=='review'){
+            const archived=await evidence.activities(await listArchive(archiveRoot));
+            records.push(...archived.filter(r=>scope==='archive'||!r.duplicates));
+          }
+          const q=params.get('q')?.trim().toLowerCase();
+          const rows=records.filter(({values:v,missing,origin})=>
+            (scope!=='approved'||(v[8]==='อนุมัติ'&&(origin||!missing.length)))&&
+            (!params.get('year')||String(v[1])===params.get('year'))&&
+            (!params.get('term')||v[11]===params.get('term'))&&
+            (!params.get('group')||v[5]===params.get('group'))&&
+            (!params.get('id')||v[0]===params.get('id'))&&
+            (!q||[v[0],v[2],v[3],v[4],v[5],v[9],v[10]].join(' ').toLowerCase().includes(q)));
+          if(params.get('format')==='xlsx'){
+            const data=procurementWorkbook(rows.filter(r=>!r.duplicates),scope!=='approved');
+            res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="activities-'+scope+'.xlsx"','Cache-Control':'no-store'});
+            return res.end(data);
+          }
+          return json(res,200,{scope,headers:activityHeaders,detailHeaders:['รหัสกิจกรรม','ลำดับ','รายการหรือหมวด','งบประมาณ (บาท)','หมายเหตุ'],rows});
+        }
+        if(req.method==='GET' && url.pathname==='/api/project-archive') {
+          if(!canReadArchive(user)) fail(403,'ไม่มีสิทธิ์เข้าถึงคลังโครงการ');
+          const id=url.searchParams.get('id');
+          if(id===null || !archive) archive=await listArchive(archiveRoot);
+          if(id===null) return json(res,200,await evidence.list(archive));
+          const file=archive.get(id);
+          try {
+            const path=await archivePath(archiveRoot,file);
+            if(!path) fail(404,'ไม่พบเอกสาร');
+            const bytes=await readFile(path);
+            if(url.searchParams.get('view')==='details'){
+              const detail=evidence.detail(id,bytes);
+              if(!detail) fail(409,'ยังไม่มีรายละเอียดที่ตรงกับไฟล์ปัจจุบัน กรุณาดึงข้อมูลอีกครั้ง');
+              return json(res,200,{...file.info,...detail});
+            }
+            res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.info.name),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+            return res.end(bytes);
+          } catch(error) {
+            if(error.code==='ENOENT') fail(404,'ไม่พบเอกสาร กรุณาโหลดคลังใหม่');
+            throw error;
+          }
+        }
         if(req.method==='POST'&&url.pathname==='/api/logout'){db.prepare('DELETE FROM sessions WHERE token_hash=?').run(session.token_hash);res.setHeader('Set-Cookie','hongson_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return json(res,200,{ok:true});}
         if(req.method==='POST'&&url.pathname==='/api/action') {
           const data=await body(req),{user}=requireAuth(req);

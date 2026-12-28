@@ -19,6 +19,9 @@ $relativePaths = @(
     'public/school-reference-data.example.json', 'public/school-reference-data.pages.json',
     'public/material-catalog.json', 'public/downloads/material-prices-2569.xlsx',
     'scripts/import-material-prices.mjs',
+    'scripts/audit-archive.mjs', 'scripts/recheck_archive.py',
+    'src/procurement.mjs', 'src/procurement-workbook.mjs', 'src/procurement-template.xlsx',
+    'src/project-archive.mjs', 'src/archive-evidence.mjs', 'scripts/extract_archive.py', 'scripts/legacy_word.py',
     'src/database.mjs', 'src/domain.mjs', 'src/project-references.mjs', 'src/reports.mjs',
     'scripts/share-gateway.mjs', 'scripts/share-runner.mjs',
     'scripts/extract_references.py', 'scripts/package-source.ps1'

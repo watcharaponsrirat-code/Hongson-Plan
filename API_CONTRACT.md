@@ -77,3 +77,13 @@ All six types may link to draft/submitted/reviewed/approved/returned projects. C
 Request review/approval retains existing roles and return flow. An approved amendment with a non-null base version follows existing snapshot, stale-version and budget-obligation checks. An amendment based on a never-approved version records `amendmentApplied:false` and request approval only; it does not create initial project approval or mutate project data. `unable` still never releases commitments. Procurement confirmation and payment retain idempotency and source budgets.
 
 public/index.html, public/app.js, public/style.css. Use fetch bootstrap, API actions. Render menus dashboard/projects/review/requests/procurement/finance/budget/summaries/reports/tasks/admin/integrations with role access. Include functional forms for full project fields + editable resources, monthly spending, source-backed price lookup snapshots, printable two resource variants, request forms (proposed data can use reused project editor), summary 8 generic numbered questions marked waiting official form, grouped problems, file upload, filterable reports, bulk review detail confirmation, history. No inert buttons. Root owns server/db/tests/docs; frontend owner handles all public files.
+
+## ดึงข้อมูลกิจกรรมสำหรับงานพัสดุ
+
+ใช้ `GET /api/procurement-activities` ผ่านเซสชันที่เข้าสู่ระบบแล้ว สำหรับพัสดุ งานแผน หัวหน้างานแผน ผู้อำนวยการ และผู้ดูแลระบบ ข้อมูลนี้ไม่มีการกันงบหรือสร้างคำขอ
+
+- ค่าเริ่มต้น `scope=approved` คืนฉบับอนุมัติในระบบที่มีข้อมูลบังคับครบ และกิจกรรมจากคลังที่ได้รับการยืนยันโดยไม่มีฉบับซ้ำ แม้บางช่องยังว่าง ให้ตรวจ missing ก่อนใช้ ใช้รหัสโครงการในระบบเป็นรหัสกิจกรรมถาวร การแก้ชื่อไม่เปลี่ยนรหัส รายการหลายแหล่งเงินที่สรุปเป็นประเภทเดียวไม่ได้ให้ตรวจที่งานแผน
+- `scope=review` รวมทุกสถานะในระบบสำหรับงานแผน หัวหน้างานแผน ผู้อำนวยการ และผู้ดูแลระบบ
+- `scope=archive` ดึงข้อมูลจากเอกสาร Word ในคลัง ตรวจการอนุมัติจาก data/archive-approvals.json ตามรหัสไฟล์ ปี และ SHA-256 ในดัชนีของชุดที่ยืนยันเมื่อ 28 ธ.ค. 2569 ไฟล์ที่เพิ่มใหม่ไม่รับสถานะอัตโนมัติ รหัส ARC อ้างอิงตำแหน่งเอกสารเท่านั้น สถานะว่างหมายถึงยังยืนยันไม่ได้ ห้ามใช้เป็นผลอนุมัติ รายการที่พบหลายฉบับมีฟิลด์ duplicates และไม่นำออกใน Excel
+- กรองด้วย `year=2570`, `term=2%2F2569`, `group`, `q` หรือ `id` และเพิ่ม `format=xlsx` เพื่อรับไฟล์ตามแม่แบบ
+- JSON มี headers และ detailHeaders เป็นชื่อคอลัมน์ แต่ละสมาชิกของ rows มี values ตามลำดับ 16 ช่องของแบบกรอก และ lines เป็นแถวงบย่อย 5 ช่อง เชื่อมกันด้วยรหัสแรก จำนวนเงินเป็นบาททั้งสองชุด missing ระบุช่องบังคับที่ยังขาด ยอดกิจกรรมเป็นงบรวม ห้ามบวกงบย่อยซ้ำหรือใช้แทนยอดสั่งซื้อ

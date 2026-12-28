@@ -111,12 +111,87 @@ function showError(error,form){if(error.sessionExpired)return;const target=form?
 function showModal(heading,body,wide=false){modal.innerHTML=`<header class="modal-head"><h2 id="modal-title">${heading}</h2>${btn('×','close','','icon','aria-label="ปิดหน้าต่าง"')}</header><div class="modal-content">${body}</div>`;modal.style.width=wide?'min(1100px,96vw)':'';if(!modal.open)modal.showModal()}
 function navigate(next,args={}){page=next;pageArgs=args;selected.clear();render();window.scrollTo({top:0,behavior:'instant'})}
 function heading(name,subtitle='',actions=''){return `<div class="page-heading"><div><div class="eyebrow">HONGSON · PLAN & BUDGET</div><h1>${name}</h1>${subtitle?`<p>${subtitle}</p>`:''}</div><div class="actions">${actions}</div></div>`}
-const menu=[['dashboard','ภาพรวม','◫'],['projects','เขียนโครงการ','▤',['teacher','planner','plan_head','director','procurement','finance']],['review','ตรวจ / อนุมัติ','✓',['planner','plan_head','director']],['requests','บันทึกข้อความ / คำขอ','↗',['teacher','planner','plan_head','director','procurement','finance']],['procurement','งานพัสดุ','▣',['procurement','planner','plan_head','director']],['finance','งานการเงิน','฿',['finance','planner','plan_head','director']],['grants','งบจัดสรร','▥'],['budget','งบประมาณ','▥',['planner','plan_head','director','finance','procurement']],['summaries','สรุปโครงการ','▧',['teacher','planner','plan_head','director']],['reports','รายงานงานแผน','▦',['planner','plan_head','director','finance','procurement']],['tasks','งานที่ฉันต้องทำ','◷'],['integrations','การเชื่อมต่อ','⇄',['planner','plan_head','admin']],['admin','ผู้ใช้ / ข้อมูลอ้างอิง','⚙',['admin']]];
+const menu=[['dashboard','ภาพรวม','◫'],['projects','เขียนโครงการ','▤',['teacher','planner','plan_head','director','procurement','finance']],['archive','คลังโครงการ','▤'],['review','ตรวจ / อนุมัติ','✓',['planner','plan_head','director']],['requests','บันทึกข้อความ / คำขอ','↗',['teacher','planner','plan_head','director','procurement','finance']],['procurement','งานพัสดุ','▣',['procurement','planner','plan_head','director','admin']],['finance','งานการเงิน','฿',['finance','planner','plan_head','director']],['grants','งบจัดสรร','▥'],['budget','งบประมาณ','▥',['planner','plan_head','director','finance','procurement']],['summaries','สรุปโครงการ','▧',['teacher','planner','plan_head','director']],['reports','รายงานงานแผน','▦',['planner','plan_head','director','finance','procurement']],['tasks','งานที่ฉันต้องทำ','◷'],['integrations','การเชื่อมต่อ','⇄',['planner','plan_head','admin']],['admin','ผู้ใช้ / ข้อมูลอ้างอิง','⚙',['admin']]];
+function showEvidence(file,copies){
+  const path=[file.year,file.group,file.term,file.folder,file.name].filter(Boolean).join(' / ');
+  const fields=file.fields.map(f=>`<tr><th>${esc(f.label)}</th><td>${esc(f.value)}</td><td>${esc(f.loc)}</td></tr>`).join('');
+  showModal('รายละเอียดหลักฐาน',`<article id="archive-detail">
+    <strong>${esc(path)}</strong>
+    ${copies>1?`<p>พบไฟล์ที่มีเนื้อหาตรงกันทุกไบต์ ${copies} ไฟล์ในคลัง โปรดตรวจสอบก่อนนับจำนวนกิจกรรม</p>`:''}
+    <p><a download href="/api/project-archive?id=${file.id}">ดาวน์โหลดต้นฉบับ</a> · ดึงข้อมูลเมื่อ ${esc(new Date(file.extracted).toLocaleString('th-TH'))}</p>
+    <details><summary>ตรวจสอบไฟล์ต้นฉบับ</summary>SHA-256 · ${esc(file.sha)}</details>
+    <h3>ข้อมูลที่พบในเอกสาร</h3>
+    <p>ตรวจสอบกับต้นฉบับก่อนใช้อ้างอิง ยอดในแต่ละแถวอาจซ้ำกัน ตัวเลขจาก Excel เป็นค่าที่บันทึกไว้ในไฟล์</p>
+    ${fields?'<div class="table-wrap"><table><tbody>'+fields+'</tbody></table></div>':'โปรดตรวจรายละเอียดจากข้อความด้านล่าง'}
+    <h3>ข้อความและตำแหน่งต้นทาง</h3>
+    <input type="search" aria-label="ค้นหาในเอกสาร" placeholder="ค้นหาในเอกสารนี้">
+    <div class="evidence-lines"></div></article>`,true);
+  const input=$('#archive-detail input');
+  function drawLines(){
+    const query=input.value.trim().toLowerCase();
+    const rows=file.rows.filter(row=>row.join(' ').toLowerCase().includes(query));
+    $('.evidence-lines',modal).innerHTML=rows.map(([loc,text])=>`<section><small>${esc(loc)}</small><div>${esc(text)}</div></section>`).join('')||'ไม่พบข้อความ';
+  }
+  input.oninput=drawLines;
+  drawLines();
+}
+async function renderArchive(){
+  $('#page').innerHTML=heading('คลังโครงการ','หลักฐานปี 2569 และ 2570 • ดึงข้อมูลจากต้นฉบับโดยไม่เปลี่ยนยอดงบประมาณ',btn('โหลดคลังใหม่','navigate','archive'))+'<section class="panel" id="archive">กำลังอ่านรายชื่อไฟล์…</section>';
+  const panel=$('#archive');
+  try {
+    const files=await api('/api/project-archive');
+    if(!panel.isConnected)return;
+    const copies=new Map();
+    for(const f of files)if(f.evidence)copies.set(f.evidence.sha,(copies.get(f.evidence.sha)||0)+1);
+    const compare=new Intl.Collator('th',{numeric:true}).compare;
+    files.sort((a,b)=>compare(b.year,a.year)||compare(a.group,b.group)||compare(a.term,b.term)||compare(a.name,b.name));
+    panel.innerHTML=`<div class="archive-controls"><label>ปีงบประมาณ<select><option value="">ทุกปี</option></select></label>
+      <label>กลุ่มงาน<select></select></label><label>ภาคเรียน<select></select></label>
+      <label>ค้นหา<input type="search" placeholder="กิจกรรม ผู้รับผิดชอบ หรือไฟล์"></label></div>
+      <p aria-live="polite"></p><div class="table-wrap"></div>
+      <div class="actions"><button type="button">ก่อนหน้า</button><span></span><button type="button">ถัดไป</button></div>`;
+    const [year,group,term]=$$('select',panel), search=$('input',panel);
+    const [prev,next]=$$('button',panel);
+    let offset=0;
+    function options(key,rows){
+      return [...new Set(rows.map(f=>f[key]).filter(Boolean))].sort(compare).map(v=>`<option>${esc(v)}</option>`).join('');
+    }
+    year.insertAdjacentHTML('beforeend',options('year',files));
+    function updateFilters(){
+      const rows=files.filter(f=>!year.value||f.year===year.value);
+      group.innerHTML='<option value="">ทุกกลุ่ม</option>'+options('group',rows);
+      term.innerHTML='<option value="">ทุกภาคเรียน</option>'+options('term',rows);
+    }
+    function draw(){
+      const q=search.value.trim().toLowerCase();
+      const rows=files.filter(f=>(!year.value||year.value===f.year)&&(!group.value||group.value===f.group)&&(!term.value||term.value===f.term)&&[f.name,f.folder,f.group,f.evidence?.title||"",f.evidence?.owner||"",f.evidence?.keywords||""].some(s=>s.toLowerCase().includes(q)));
+      $('p',panel).textContent=`พบ ${rows.length.toLocaleString('th-TH')} ไฟล์ • มีรายละเอียด ${rows.filter(f=>f.evidence).length.toLocaleString('th-TH')} ไฟล์`;
+      $('.table-wrap',panel).innerHTML=rows.length?`<table><thead><tr><th>ปี / ภาคเรียน</th><th>กลุ่มงาน</th><th>เอกสาร</th></tr></thead><tbody>${rows.slice(offset,offset+30).map(f=>`<tr><td>${esc(f.year)}<br>${esc(f.term.replace('_','/'))}</td><td>${esc(f.group)}</td><td>${esc(f.folder)}<br>${f.evidence?`<strong>${esc(f.evidence.title||f.name)}</strong><br><button class="small" data-evidence="${f.id}">ดูหลักฐาน${f.evidence.approved?" · อนุมัติแล้ว":""}${f.evidence.review?" · ตรวจเพิ่มเติม":""}</button> `:"ยังไม่ได้ดึงข้อมูล · "}<a download href="/api/project-archive?id=${f.id}">${esc(f.name)}</a></td></tr>`).join('')}</tbody></table>`:'ไม่พบเอกสาร';
+      prev.disabled=!offset;
+      next.disabled=offset+30>=rows.length;
+      $('.actions span',panel).textContent=rows.length?`หน้า ${offset/30+1} จาก ${Math.ceil(rows.length/30)}`:'';
+    }
+    panel.onclick=async e=>{
+      const id=e.target.closest('[data-evidence]')?.dataset.evidence;
+      if(!id)return;
+      try{
+        const detail=await api('/api/project-archive?view=details&id='+id);
+        if(panel.isConnected)showEvidence(detail,copies.get(detail.sha));
+      }catch(error){showError(error)}
+    };
+    panel.oninput=e=>{if(e.target===year)updateFilters();offset=0;draw()};
+    function move(step){offset+=step;draw();panel.scrollIntoView({block:'start'})}
+    prev.onclick=()=>move(-30);
+    next.onclick=()=>move(30);
+    updateFilters();
+    draw();
+  } catch(error){if(panel.isConnected)panel.textContent=error.message}
+}
 function render(){
   if(!boot?.user){renderLogin();return}
-  const nav=menu.filter(m=>!m[3]||has(...m[3])).map(m=>`<button data-action="navigate" data-id="${m[0]}" class="${page===m[0]?'active':''}"><span class="nav-icon" aria-hidden="true">${m[2]}</span>${m[1]}${m[0]==='tasks'&&state.tasks?.length?`<span class="nav-count">${state.tasks.length}</span>`:''}</button>`).join('');
+  const nav=menu.filter(m=>m[0]==='archive'?boot.integrations?.archive:(!m[3]||has(...m[3]))).map(m=>`<button data-action="navigate" data-id="${m[0]}" class="${page===m[0]?'active':''}"><span class="nav-icon" aria-hidden="true">${m[2]}</span>${m[1]}${m[0]==='tasks'&&state.tasks?.length?`<span class="nav-count">${state.tasks.length}</span>`:''}</button>`).join('');
   app.innerHTML=`<div class="shell"><aside class="sidebar"><div class="brand"><div class="brand-mark">H</div><div><strong>ห้องสอนศึกษา</strong><small>PLAN & BUDGET</small></div></div><div class="nav-label">พื้นที่ปฏิบัติงาน</div><nav class="nav" aria-label="เมนูหลัก">${nav}</nav><div class="sidebar-foot"><span class="status-dot"></span>ระบบงานแผนและงบประมาณ<br><span style="padding-left:13px">บันทึกข้อมูลบนเซิร์ฟเวอร์</span></div></aside><div class="mobile-overlay" data-action="toggle-menu"></div><main class="main"><header class="topbar">${btn('☰','toggle-menu','','mobile-menu','aria-label="เปิดเมนู"')}<div class="school">โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ<small>ระบบงานแผนและงบประมาณ</small></div><div class="user-area"><div class="avatar">${esc(boot.user.name.slice(0,1))}</div><div class="user-name">${esc(boot.user.name)}<small>${boot.user.roles.map(r=>roleNames[r]).join(' · ')}</small></div>${btn('ออกจากระบบ','logout','','small')}</div></header><div class="content"><div id="page-error" class="error" role="alert"></div><div id="page"></div></div></main></div>`;
-  const renderers={dashboard:renderDashboard,projects:renderProjects,review:renderReview,requests:renderRequests,procurement:renderProcurement,finance:renderFinance,grants:renderGrants,budget:renderBudget,summaries:renderSummaries,reports:renderReports,tasks:renderTasks,admin:renderAdmin,integrations:renderIntegrations};
+  const renderers={archive:renderArchive,dashboard:renderDashboard,projects:renderProjects,review:renderReview,requests:renderRequests,procurement:renderProcurement,finance:renderFinance,grants:renderGrants,budget:renderBudget,summaries:renderSummaries,reports:renderReports,tasks:renderTasks,admin:renderAdmin,integrations:renderIntegrations};
   (renderers[page] || renderDashboard)();
 }
 function renderLogin(message=''){app.innerHTML=`<div class="login"><div class="login-hero"><div class="brand"><div class="brand-mark">H</div><div><strong>ห้องสอนศึกษา</strong><small>PLAN & BUDGET</small></div></div><div class="login-story"><div class="eyebrow">วางแผนอย่างเป็นระบบ</div><h1>จากแผนงานที่ตั้งใจ<br>สู่ผลลัพธ์ที่ติดตามได้</h1><p>พื้นที่ทำงานร่วมกันของครู งานแผน ผู้บริหาร พัสดุ และการเงิน เชื่อมทุกขั้นตอนของโครงการไว้ในที่เดียว</p><div class="workflow"><span>เขียนโครงการ</span>→<span>ตรวจและอนุมัติ</span>→<span>ดำเนินงาน</span></div></div><div class="login-footer">โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ · งานแผนและงบประมาณ</div></div><div class="login-form-wrap"><form class="login-form" id="login-form"><h2>เข้าสู่พื้นที่ทำงาน</h2><p>เข้าสู่ระบบด้วยบัญชีที่ผู้ดูแลจัดเตรียมให้</p>${input('username','ชื่อผู้ใช้',sessionRecovery?.user.username||'','text','autocomplete="username" required')}${input('password','รหัสผ่าน','','password','autocomplete="current-password" required')}<div class="error" role="alert">${esc(message)}</div><button class="primary" type="submit">เข้าสู่ระบบ</button><p class="login-help">หากยังไม่มีบัญชีหรือลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบของโรงเรียน</p></form></div></div>`}
@@ -195,7 +270,7 @@ function projectFields(d={},prefix='p'){
   return `<input type="hidden" name="${prefix}.formTemplate" value="${esc(template)}"><input type="hidden" name="${prefix}.strategicProjectName" value="${esc(d.strategicProjectName||'')}"><input type="hidden" data-strategic-reference value="${esc(JSON.stringify(d.strategicProjectReference||{}))}">
   ${notice('เลือกโครงการตามกลยุทธ์ในข้อ 3 ระบบเติมกลยุทธ์ให้โดยอัตโนมัติ หัวข้อที่เกี่ยวข้องเลือกได้หลายรายการ ช่องที่มีรายการแนะนำสามารถเลือกหรือพิมพ์ข้อมูลเพิ่มเติมได้',true)}
   ${section(1,'ชื่อกิจกรรม')}<div class="form-grid three">${field('title','ชื่อกิจกรรม *','text','class="activity-title"')}${select(`${prefix}.term`,'ภาคเรียน *',['1','2'],d.term||'', 'เลือกภาคเรียน')}${select(`${prefix}.academicYear`,'ปีการศึกษา *',yearOptions(d.academicYear),d.academicYear)}${select(`${prefix}.fiscalYear`,'ปีงบประมาณ *',yearOptions(d.fiscalYear),d.fiscalYear)}</div>
-  ${section(2,'ชื่อผู้รับผิดชอบกิจกรรม')}<div class="form-grid">${suggestedInput(`${prefix}.responsible`,'ผู้รับผิดชอบ *',d.responsible ?? boot.user.name,personOptions())}${select(`${prefix}.administrationGroup`,'กลุ่มบริหารงาน',withCurrent([...administrationOptions,...referenceOptions('administration_group')],d.administrationGroup),d.administrationGroup)}${field('group','กลุ่มสาระ / งาน *','text',`list="${prefix}-group-options"`)}</div>
+  ${section(2,'ชื่อผู้รับผิดชอบกิจกรรม')}<div class="form-grid">${suggestedInput(`${prefix}.responsible`,'ผู้รับผิดชอบ * (คนแรกเป็นผู้รับผิดชอบหลัก คั่นรายชื่อด้วย ;)',d.responsible ?? boot.user.name,personOptions())}${select(`${prefix}.administrationGroup`,'กลุ่มบริหารงาน',withCurrent([...administrationOptions,...referenceOptions('administration_group')],d.administrationGroup),d.administrationGroup)}${field('group','กลุ่มสาระ / งาน *','text',`list="${prefix}-group-options"`)}</div>
   ${section(3,'ชื่อโครงการ (โครงการตามกลยุทธ์)')}${reference('strategicProject')}
   ${section(4,'สนองกลยุทธ์โรงเรียน')}${reference('strategy')}
   ${section(5,'ลักษณะของโครงการ')}<div class="form-grid">${select(`${prefix}.projectType`,'ลักษณะโครงการ *',['โครงการต่อเนื่อง','โครงการใหม่',...(!['โครงการต่อเนื่อง','โครงการใหม่','',undefined].includes(d.projectType)?[d.projectType]:[])],d.projectType)}</div>
@@ -336,7 +411,71 @@ function viewRequest(id){
   showModal(requestNames[r.type],`<div class="actions"><h2>${esc(requestTitle(r))}</h2>${badge(r.status)}</div>${r.projectId?`<p>สถานะโครงการ ${badge(project(r.projectId)?.status)}</p>`:notice('บันทึกเป็นฉบับร่างแล้ว กรุณาเชื่อมโครงการก่อนส่งตรวจ',true)}${r.amendmentApplied===false?notice('อนุมัติคำขอแล้ว โดยไม่เปลี่ยนข้อมูลหรือสถานะอนุมัติโครงการ เนื่องจากคำขออ้างอิงฉบับก่อนอนุมัติ การแก้ไขโครงการยังต้องผ่านขั้นตอนโครงการ',true):''}<div class="text-pre" style="margin:18px 0">${esc(r.reason)}</div>${r.amount?`<p>จำนวนเงิน <strong>${money(r.amount)}</strong> บาท · ${esc(r.source)}</p>`:''}${r.linkedCommitmentId?`<p class="muted">เชื่อมรายการกันงบ ${esc(r.linkedCommitmentId.slice(0,8))}</p>`:''}${attachmentLinks(r.evidence)}<div class="actions">${buttons}${btn('พิมพ์คำขอ','print-request',id)}</div>${r.proposed?`<h3 class="form-section">เปรียบเทียบฉบับเดิมและฉบับเสนอ</h3>${compareProject(original,r.proposed)}<details><summary>ดูรายละเอียดฉบับที่เสนอทั้งหมด</summary>${projectDetails(r.proposed)}${resourceTable(r.proposed)}</details>`:''}<h3 class="form-section">ประวัติคำขอ</h3>${historyHtml(id)}<div class="error" role="alert"></div>`,true)
 }
 function commitmentTable(rows,finance=false){return rows.length?`<div class="table-wrap"><table><thead><tr><th>กิจกรรม / แหล่งเงิน</th><th class="number">วงเงินดำเนินการ</th><th class="number">จ่ายแล้ว</th><th class="number">กันไว้ค้างจ่าย</th><th></th></tr></thead><tbody>${rows.map(c=>`<tr><td>${btn(esc(title(c.projectId)),'view-project',c.projectId,'link')}<small>${esc(c.source)} · ${c.id.slice(0,8)}</small></td><td class="number">${money(c.amount)}</td><td class="number">${money(c.paid)}</td><td class="number">${money(c.amount-c.paid)}</td><td><div class="actions">${finance&&has('finance')&&c.amount>c.paid?btn('บันทึกจ่าย','new-payment',c.id,'small primary'):!finance&&has('procurement')?btn('ปรับ / คืนวงเงิน','adjust-commitment',c.id,'small'):''}${btn('ประวัติ','commitment-history',c.id,'small')}</div></td></tr>`).join('')}</tbody></table></div>`:empty('ยังไม่มีรายการกันงบ','วงเงินจะถูกกันเมื่อพัสดุยืนยันคำขอที่อนุมัติแล้ว')}
-function renderProcurement(){const ready=state.requests.filter(r=>r.status==='approved'&&['spend','purchase'].includes(r.type)&&!state.commitments.some(c=>c.requestId===r.id || c.requestIds?.includes(r.id)));$('#page').innerHTML=heading('งานพัสดุ','ยืนยันดำเนินการ กันงบ และปรับคืนวงเงินพร้อมหลักฐาน')+notice('<strong>ตัดงบเมื่อพัสดุยืนยันดำเนินการ</strong> วงเงินจะเป็นยอดกันไว้รอจ่ายจริง การเงินจ่ายจากรายการเดียวกันโดยไม่ตัดซ้ำ',true)+`<section class="panel"><div class="panel-header"><h2>คำขอพร้อมดำเนินการ</h2><span class="badge approved">${ready.length} รายการ</span></div>${requestTable(ready)}</section><section class="panel"><div class="panel-header"><h2>ทะเบียนกันงบ</h2></div>${commitmentTable(state.commitments)}</section>`}
+function activityDownloads(panel){
+  const endpoint='/api/procurement-activities';
+  const scopes=[{value:'approved',label:'อนุมัติแล้ว • รวมคลังเดิม'}, {value:'archive',label:'คลังย้อนหลัง • รวมรายการหลายฉบับ'}];
+  if(boot.integrations?.archive)scopes.push({value:'review',label:'ตรวจข้อมูลในระบบ • ทุกสถานะ'});
+  panel.innerHTML=`<div class="panel-header"><h2>ข้อมูลกิจกรรมสำหรับงานพัสดุ</h2><span class="badge approved">16 ช่อง + งบย่อย</span></div>
+    <div class="archive-controls">${select('scope','ชุดข้อมูล',scopes,'approved',null)}
+    ${select('year','ปีงบประมาณ',[],'','ทุกปี')}${select('term','ภาคเรียน',[],'','ทุกภาคเรียน')}${select('group','หน่วยงาน',[],'','ทุกหน่วยงาน')}</div>
+    <div class="actions">${input('q','ค้นหากิจกรรม โครงการ หรือผู้รับผิดชอบ','','search','placeholder="พิมพ์เพื่อค้นหา"')}
+    <button type="button" class="primary" data-excel disabled>ดาวน์โหลด Excel</button><button type="button" data-json disabled>ดาวน์โหลด JSON</button></div>
+    <p class="form-help" data-note></p><p role="status"></p><div class="table-wrap"></div>
+    <div class="actions" data-pages hidden><button type="button">ก่อนหน้า</button><span></span><button type="button">ถัดไป</button></div>`;
+  const [scope,year,term,group]=$$('select',panel),query=$('input',panel);
+  const excel=$('[data-excel]',panel),json=$('[data-json]',panel),table=$('.table-wrap',panel);
+  const pager=$('[data-pages]',panel),[prev,next]=$$('button',pager),status=$('[role=status]',panel);
+  let data,filtered=[],offset=0,sequence=0;
+  function filters(){
+    const params=new URLSearchParams({scope:scope.value,year:year.value,term:term.value,group:group.value,q:query.value.trim()});
+    return endpoint+'?'+params;
+  }
+  function draw(){
+    const q=query.value.toLowerCase().trim();
+    filtered=data.rows.filter(({values:v})=>(!year.value||year.value===String(v[1]))&&(!term.value||term.value===v[11])&&(!group.value||group.value===v[5])&&[0,2,3,4,5,9,10].map(i=>v[i]).join(' ').toLowerCase().includes(q));
+    const count=filtered.filter(r=>!r.duplicates).length;
+    status.textContent=`พบ ${filtered.length} กิจกรรม · ดาวน์โหลดได้ ${count} กิจกรรม`+(count!==filtered.length?' • แยกรายการซ้ำไว้ให้ตรวจต้นฉบับ':'');
+    excel.disabled=json.disabled=!count;
+    table.innerHTML=filtered.length?`<table><thead><tr><th>ปี / ภาคเรียน</th><th>กิจกรรม / หน่วยงาน</th><th class="number">งบทั้งกิจกรรม (บาท)</th><th>สถานะ / ข้อมูลที่ขาด</th><th>ดึงข้อมูล</th></tr></thead><tbody>${filtered.slice(offset,offset+10).map(({values:v,missing,duplicates},i)=>`<tr>
+      <td>${esc(v[1])}<br>${esc(v[11])}</td><td><strong>${esc(v[3])}</strong><br>${esc(v[5])}</td><td class="number">${v[6]===''?'—':money(Math.round(v[6]*100))}</td>
+      <td>${esc(v[8]||'ยังไม่ยืนยัน')} ${duplicates?'<strong>พบ '+duplicates+' ฉบับ</strong>':''}<br><small>${esc(missing.join(' · '))}</small></td>
+      <td><button type="button" class="small" data-view="${offset+i}">ดูข้อมูล</button> ${duplicates?'':`<a download href="${esc(endpoint+'?'+new URLSearchParams({scope:scope.value,id:v[0],format:'xlsx'}))}">Excel</a>`}</td></tr>`).join('')}</tbody></table>`:empty('ยังไม่พบกิจกรรม',scope.value==='approved'?'เลือกคลังย้อนหลังเพื่อดูเอกสารเดิม หรือให้งานแผนตรวจข้อมูลบังคับและสถานะอนุมัติ':'ลองเปลี่ยนปี ภาคเรียน หรือคำค้น');
+    pager.hidden=filtered.length<=10;prev.disabled=!offset;next.disabled=offset+10>=filtered.length;
+    $('span',pager).textContent=`หน้า ${offset/10+1} จาก ${Math.ceil(filtered.length/10)}`;
+  }
+  async function load(){
+    const token=++sequence;
+    data=null;table.innerHTML='';status.textContent='กำลังดึงข้อมูล…';pager.hidden=true;excel.disabled=json.disabled=true;
+    $('[data-note]',panel).textContent=scope.value==='archive'?'เอกสารชุดปี 2569 และ 2570 ได้รับการยืนยันอนุมัติแล้ว รายการที่มีหลายฉบับต้องตรวจฉบับที่จะใช้ก่อนส่งออก':'รหัส ARC มาจากเอกสารในคลัง ช่องว่างหมายถึงอ่านข้อมูลไม่ได้ โปรดตรวจช่องที่ขาดก่อนใช้ การดาวน์โหลดไม่กันงบ';
+    try{
+      const result=await api(endpoint+'?scope='+scope.value);
+      if(!panel.isConnected||token!==sequence)return;
+      data=result;
+      for(const [el,index,blank] of [[year,1,'ทุกปี'],[term,11,'ทุกภาคเรียน'],[group,5,'ทุกหน่วยงาน']]){
+        el.innerHTML=opts([...new Set(data.rows.map(r=>r.values[index]).filter(Boolean))].sort(),'',blank);
+      }
+      offset=0;draw();
+    }catch(error){if(token===sequence)status.textContent=error.message}
+  }
+  scope.onchange=load;
+  for(const el of [year,term,group,query])el.oninput=()=>{if(data){offset=0;draw()}};
+  prev.onclick=()=>{offset-=10;draw()};next.onclick=()=>{offset+=10;draw()};
+  excel.onclick=()=>{location.href=filters()+'&format=xlsx'};
+  json.onclick=()=>{
+    const url=URL.createObjectURL(new Blob([JSON.stringify({...data,rows:filtered.filter(r=>!r.duplicates)})],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download='activities-'+scope.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  };
+  table.onclick=e=>{
+    const target=e.target.closest('[data-view]');if(!target)return;
+    const r=filtered[Number(target.dataset.view)];
+    showModal('ข้อมูลกิจกรรมสำหรับงานพัสดุ',`${r.origin?notice(esc(r.origin)+(r.duplicates?' • มีหลายฉบับ โปรดตรวจสอบกับงานแผน':'')):''}
+      <div class="table-wrap"><table><tbody>${data.headers.map((h,i)=>`<tr><th>${esc(h)}</th><td style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.values[i]|| (r.values[i]===0?'0':'—'))}</td></tr>`).join('')}</tbody></table></div>
+      ${r.lines.length?`<h3>งบย่อย</h3><table>${r.lines.map(l=>`<tr><td>${esc(l[2])}</td><td>${esc(l[4])}</td><td class="number">${money(Math.round(l[3]*100))}</td></tr>`).join('')}</table>`:''}`,true);
+  };
+  load();
+}
+
+function renderProcurement(){const ready=state.requests.filter(r=>r.status==='approved'&&['spend','purchase'].includes(r.type)&&!state.commitments.some(c=>c.requestId===r.id || c.requestIds?.includes(r.id)));$('#page').innerHTML=heading('งานพัสดุ','ยืนยันดำเนินการ กันงบ และปรับคืนวงเงินพร้อมหลักฐาน')+(boot.mode?'':'<section class="panel" id="procurement-export"></section>')+notice('<strong>ตัดงบเมื่อพัสดุยืนยันดำเนินการ</strong> วงเงินจะเป็นยอดกันไว้รอจ่ายจริง การเงินจ่ายจากรายการเดียวกันโดยไม่ตัดซ้ำ',true)+`<section class="panel"><div class="panel-header"><h2>คำขอพร้อมดำเนินการ</h2><span class="badge approved">${ready.length} รายการ</span></div>${requestTable(ready)}</section><section class="panel"><div class="panel-header"><h2>ทะเบียนกันงบ</h2></div>${commitmentTable(state.commitments)}</section>`;if(!boot.mode)activityDownloads($("#procurement-export"))}
 function renderFinance(){$('#page').innerHTML=heading('งานการเงิน','จ่ายบางส่วนหรือจ่ายครบจากวงเงินที่พัสดุกันไว้')+`<section class="panel"><div class="panel-header"><h2>รายการพร้อมบันทึกจ่าย</h2></div>${commitmentTable(state.commitments,true)}</section><section class="panel"><div class="panel-header"><h2>ประวัติการจ่ายเงินจริง</h2></div>${state.payments.length?`<div class="table-wrap"><table><thead><tr><th>กิจกรรม</th><th>เอกสารอ้างอิง</th><th>วันที่บันทึก</th><th class="number">จ่ายจริง (บาท)</th><th>หลักฐาน</th></tr></thead><tbody>${state.payments.slice().reverse().map(p=>`<tr><td>${esc(title(p.projectId || state.commitments.find(c=>c.id===p.commitmentId)?.projectId))}</td><td>${esc(p.reference)}</td><td>${dateText(p.createdAt)}</td><td class="number">${money(p.amount)}</td><td>${attachmentLinks(p.evidence)}</td></tr>`).join('')}</tbody></table></div>`:empty('ยังไม่มีการจ่ายเงินจริง')}</section>`}
 function paymentForm(id){const c=state.commitments.find(c=>c.id===id);showModal('บันทึกจ่ายเงินจริง',`<form id="payment-form" data-id="${id}" data-version="${c.version}" data-project="${c.projectId}" data-key="${crypto.randomUUID()}"><h3>${esc(title(c.projectId))}</h3><p>${esc(c.source)} · กันไว้ค้างจ่าย ${money(c.amount-c.paid)} บาท</p><div class="form-grid" style="margin-top:18px">${input('amount','ยอดจ่ายครั้งนี้ (บาท) *',baht(c.amount-c.paid),'number',`min="0.01" step="0.01" max="${baht(c.amount-c.paid)}" required`)}${input('reference','เลขที่เอกสาร / อ้างอิง *','','text','required')}</div><label style="margin-top:16px">หลักฐานการจ่าย<input name="evidence" type="file" multiple accept="image/*,.pdf,.txt,.csv"></label><div class="error" role="alert"></div><div class="modal-footer">${btn('ยกเลิก','close')}<button type="submit" class="primary">ยืนยันบันทึกจ่าย</button></div></form>`)}
 function adjustmentForm(id){const c=state.commitments.find(c=>c.id===id);showModal('ปรับส่วนต่าง / คืนวงเงิน',`<form id="adjustment-form" data-id="${id}" data-version="${c.version}" data-project="${c.projectId}"><h3>${esc(title(c.projectId))}</h3><p class="muted">วงเงินเดิม ${money(c.amount)} บาท · จ่ายแล้ว ${money(c.paid)} บาท</p>${notice(`เมื่อต้องการคืนยอดที่ยังไม่จ่ายทั้งหมด ให้กำหนดวงเงินใหม่เท่ากับยอดจ่ายแล้ว ${money(c.paid)} บาท ระบบเก็บประวัติและไม่ลบรายการเดิม`,true)}${input('amount','วงเงินดำเนินการรวมใหม่ (รวมยอดจ่ายแล้ว) *',baht(c.amount),'number',`min="${baht(c.paid)}" step="0.01" required`)}${area('reason','เหตุผลการปรับ / ยกเลิก *','','required')}<label>หลักฐานประกอบ *<input type="file" name="evidence" multiple required accept="image/*,.pdf,.txt,.csv"></label><div class="error" role="alert"></div><div class="modal-footer">${btn('ยกเลิก','close')}<button type="submit" class="primary">ยืนยันปรับวงเงิน</button></div></form>`)}

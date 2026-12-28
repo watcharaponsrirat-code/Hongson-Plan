@@ -75,3 +75,25 @@
 .reference-price-fields[hidden]{display:none}
 @media(max-width:780px){.setup-page{padding:20px 14px;align-items:start}.setup-card{padding:24px 18px}.setup-card h1{font-size:1.5rem}.setup-card .form-grid{grid-template-columns:1fr}.price-picker{padding:14px}.price-picker .form-grid{grid-template-columns:1fr}.price-picker .actions{align-items:stretch}.price-picker .actions button{flex:1 1 100%}}
 @media(min-width:781px){.dashboard-workspace .dashboard-grant-totals{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+#archive{padding:18px;scroll-margin-top:90px}
+.archive-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:14px}
+.archive-controls select,.archive-controls input{display:block;width:100%;margin-top:5px}
+#archive td{white-space:normal;overflow-wrap:anywhere}
+#archive td:last-child{width:52%}
+#archive a{color:#135e84;text-decoration:underline}
+#archive .actions{margin-top:16px;justify-content:center}
+#archive-detail,#archive-detail td{overflow-wrap:anywhere;white-space:normal}
+#archive-detail th{min-width:110px}
+#archive-detail h3{margin-top:22px}
+#archive-detail input{width:100%}
+.evidence-lines section{border-bottom:1px solid #dce5eb;padding:10px 0;white-space:pre-wrap}
+.evidence-lines small{color:#276480;font-weight:600}
+
+#procurement-export .actions{margin-top:14px;align-items:end;flex-wrap:wrap}
+#procurement-export .actions label{flex:1;min-width:min(100%,260px)}
+#procurement-export .actions input{display:block;width:100%;margin-top:5px}
+#procurement-export [hidden]{display:none}
+#procurement-export td:last-child{white-space:nowrap}
+#procurement-export td small{color:#885208}
+#procurement-export [role=status]{font-weight:600;color:#166a64}
