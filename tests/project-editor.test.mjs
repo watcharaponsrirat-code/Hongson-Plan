@@ -224,3 +224,18 @@ test('writing uses one source for manual and catalog resources and keeps existin
   assert.deepEqual(data.budgetTypes,[select.value]);
   assert.deepEqual(data.resources.map(r=>r.source),[select.value,select.value]);
 });
+
+test('both resource printouts show project funding once, including custom and legacy sources',()=>{
+  const {resourceTable}=editor();
+  const item={name:'กระดาษ',unit:'ห่อ',quantity:1,unitPrice:500,source:'อุดหนุน',brand:'BrandX'};
+  for(const brand of [true,false]){
+    const html=resourceTable({resources:[item,item],budgetTypes:['อุดหนุน']},brand,true);
+    assert.equal(html.match(/อุดหนุน/g).length,1);
+    assert.match(html,/ประเภทงบประมาณ · อุดหนุน/);
+    assert.equal(html.includes('BrandX'),brand);
+    assert.doesNotMatch(html,/เดือนใช้เงิน/);
+    assert.match(resourceTable({budgetTypes:['อื่นๆ'],budgetOther:'ทุน <ก>'},brand,true),/อื่นๆ \(ทุน &lt;ก&gt;\)/);
+    assert.match(resourceTable({resources:[item,{...item,source:'ระดม'}]},brand,true),/อุดหนุน · ระดมทรัพยากร/);
+    assert.match(resourceTable({},brand,true),/ยังไม่ระบุ/);
+  }
+});
