@@ -23,7 +23,7 @@ function editor(stateOverride = {}) {
     window: { addEventListener() {} },
   });
   const code = source.slice(source.indexOf('\n') + 1, source.lastIndexOf('await startApplication();'));
-  vm.runInContext(code + `\nboot={user:{id:'teacher',name:'ครูทดสอบ',roles:['teacher']}};state=testState;globalThis.editor={projectFields,collectProject,recalcResources,compareProject,requestForm,requestPrintHtml,materialPrices,resourceFromPrice,resourceCard,resourceTable,resourcesEditor,updateMaterialPricePicker};`, context);
+  vm.runInContext(code + `\nboot={user:{id:'teacher',name:'ครูทดสอบ',roles:['teacher']}};state=testState;globalThis.editor={groupMatches,projectFields,collectProject,recalcResources,compareProject,requestForm,requestPrintHtml,materialPrices,resourceFromPrice,resourceCard,resourceTable,resourcesEditor,updateMaterialPricePicker};`, context);
   return { ...context.editor, listeners, modal };
 }
 const value = value => ({ value: String(value ?? '') });
@@ -250,4 +250,14 @@ test('project writing offers two fiscal half-years and recognizes earlier quarte
     assert.match(field,/ตุลาคม–มีนาคม/);
     assert.match(field,/เมษายน–กันยายน/);
   }
+});
+
+test('group search matches the first Thai consonant, saved names and school work units',()=>{
+  const {groupMatches}=editor({references:[{kind:'group',name:'งานแผนงานและงบประมาณ'}],projects:[{data:{group:'งานทดสอบเพิ่มเติม'}}]});
+  assert.equal(groupMatches('ค')[0],'กลุ่มสาระการเรียนรู้คณิตศาสตร์');
+  assert.ok(groupMatches('พ').slice(0,5).includes('งานพัสดุและสินทรัพย์'));
+  assert.equal(groupMatches('ผ')[0],'งานแผนงานและงบประมาณ');
+  assert.equal(groupMatches('ทดสอบ')[0],'งานทดสอบเพิ่มเติม');
+  assert.equal(groupMatches('แผนงาน').filter(name=>name==='งานแผนงานและงบประมาณ').length,1);
+  assert.equal(groupMatches('  ').length,0);
 });

@@ -109,3 +109,9 @@
   .procurement-wide tr>:nth-child(4){position:sticky;left:0;background:#f2f8f7;z-index:1;box-shadow:2px 0 3px #19392f17}
   .procurement-wide thead tr>:nth-child(4){background:#e6f2ef;z-index:3}
 }
+
+.group-picker{position:relative;min-width:0}
+.group-picker [role=listbox]{position:absolute;top:100%;left:0;right:0;z-index:12;background:#fff;border:1px solid #a2c9c3;border-radius:9px;box-shadow:0 7px 20px #112c3621;max-height:min(245px,32vh);overflow:auto;overscroll-behavior:contain}
+.group-picker [role=option]{padding:12px 14px;min-height:44px;color:#163640;cursor:pointer;overflow-wrap:anywhere;border-bottom:1px solid #edf2f2;font-size:16px}
+.group-picker [role=option]:hover,.group-picker [aria-selected=true]{background:#e1f3ef;color:#075e54}
+.group-picker input{font-size:16px}

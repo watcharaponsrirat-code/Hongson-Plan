@@ -260,6 +260,68 @@ function implementationEditor(rows=[]){
 function evaluationEditorRow(row={}) {
   return `<div class="evaluation-editor-row" data-evaluation-row>${area('evaluation.indicator','ตัวชี้วัดความสำเร็จ',row.indicator)}${suggestedInput('evaluation.method','วิธีการประเมิน',row.method,['การสังเกต','การสอบถาม','การสัมภาษณ์','การทดสอบ','การประเมินผลงาน','การประเมินความพึงพอใจ','การตรวจเอกสาร'])}${suggestedInput('evaluation.tool','เครื่องมือที่ใช้',row.tool,['แบบสังเกต','แบบสอบถาม','แบบสัมภาษณ์','แบบทดสอบ','แบบประเมินผลงาน','แบบประเมินความพึงพอใจ','แบบบันทึกผล'])}${btn('ลบแถว','remove-evaluation','','small danger')}</div>`;
 }
+const schoolGroups=[
+  ...['ภาษาไทย','คณิตศาสตร์','วิทยาศาสตร์และเทคโนโลยี','สังคมศึกษา ศาสนา และวัฒนธรรม','สุขศึกษาและพลศึกษา','ศิลปะ','การงานอาชีพ','ภาษาต่างประเทศ'].map(name=>'กลุ่มสาระการเรียนรู้'+name),
+  ...['วิชาการ','อำนวยการ','กิจการนักเรียน','งบประมาณ','บุคคล','ทั่วไป'].map(name=>'กลุ่มบริหารงาน'+name),
+  ...['วิชาการ','อำนวยการ','กิจการนักเรียน','งบประมาณ','บุคคล','ทั่วไป'].map(name=>'งานสำนักงานกลุ่มบริหารงาน'+name),
+  'งานวัดผลและประเมินผล','งานทะเบียนนักเรียน','งานพัฒนาหลักสูตร','งานจัดการเรียนการสอน','งานนิเทศติดตามการสอน','งานกิจกรรมพัฒนาผู้เรียน','งานรับนักเรียน','งานพัฒนาสื่อ/นวัตกรรมและเทคโนโลยีการศึกษา','งานห้องสมุดและแหล่งเรียนรู้','งานแนะแนว/ศูนย์แนะแนว','งานห้องเรียนพิเศษวิทยาศาสตร์ คณิตศาสตร์ เทคโนโลยี',
+  'งานเครือข่ายของโรงเรียน','งานสวนพฤกษศาสตร์โรงเรียน','งานพัฒนาเด็กและเยาวชนในถิ่นทุรกันดารฯ (กพด.)','งานเครือข่ายรัชกาลที่ 6','งานประชาสัมพันธ์','งานธุรการและงานสารบรรณ','งาน TO BE NUMBER ONE',
+  'งานระบบดูแลช่วยเหลือนักเรียน','งานส่งเสริมคุณธรรม - จริยธรรม','งานส่งเสริมประชาธิปไตยในโรงเรียนและสภานักเรียน','งานป้องกันและแก้ไขปัญหายาเสพติด','งานนักศึกษาวิชาทหาร','งานส่งเสริมความประพฤตินักเรียน (พสน.)','งานรักษาความปลอดภัย',
+  'งานแผนงานและงบประมาณ','งานการเงิน / บัญชี','งานพัสดุและสินทรัพย์','งานตรวจสอบภายใน','งานควบคุมภายใน','งานประกันคุณภาพการศึกษา','งานสารสนเทศ','งานสวัสดิการครูและบุคลากร',
+  'งานอัตรากำลัง','งานทะเบียนประวัติครูและบุคลากร','งานพัฒนาและส่งเสริมประสิทธิภาพครูและบุคลากร','งานวินัยและการรักษาวินัย','งานอาคารสถานที่และสาธารณูปโภค','งานอนามัยโรงเรียน','งานหอพักนักเรียน','งานโสตทัศนูปกรณ์และเทคโนโลยี','งานโภชนาการ','งานยานพาหนะ','งานปฏิคม','งานชุมชนสัมพันธ์และกิจกรรมนอกหลักสูตร'
+];
+function groupMatches(query){
+  const key=s=>s.trim().toLowerCase().replace(/\s+/g,'');
+  const q=key(query);
+  if(!q)return [];
+  const options=uniqueOptions([...referenceOptions('group'),...schoolGroups,...(state.grants||[]).map(g=>g.group),...(state.projects||[]).map(p=>p.data?.group)]);
+  const matches=[];
+  for(const name of options){
+    const full=key(name),short=full.replace(/^(กลุ่มสาระการเรียนรู้|กลุ่มสาระ|กลุ่มบริหารงาน|งาน)/,'');
+    const rank=short.startsWith(q)?0:short.replace(/^[เแโใไ]/,'').startsWith(q)?1:full.startsWith(q)?2:short.includes(q)?3:full.includes(q)?4:5;
+    if(rank<5)matches.push({name,rank});
+  }
+  return matches.sort((a,b)=>a.rank-b.rank).map(r=>r.name);
+}
+function installGroupPicker(form){
+  const field=$('[data-group-picker]',form),list=$('[role=listbox]',field),control=$('input',field);
+  let index=-1,items=[];
+  function close(){
+    index=-1;list.hidden=true;control.setAttribute('aria-expanded','false');control.removeAttribute('aria-activedescendant');
+  }
+  function update(){
+    close();items=groupMatches(control.value);
+    list.innerHTML=items.map((name,i)=>`<div role="option" aria-selected="false" id="group-option-${i}" data-index="${i}">${esc(name)}</div>`).join('');
+    list.scrollTop=0;
+    if(items.length){list.hidden=false;control.setAttribute('aria-expanded','true')}
+  }
+  function choose(i){
+    control.value=items[i];close();
+    control.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  control.addEventListener('input',update);
+  control.addEventListener('focus',update);
+  control.addEventListener('keydown',e=>{
+    if(e.isComposing)return;
+    if(e.key==='Escape'){close();return}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      if(list.hidden)update();
+      if(!items.length)return;
+      e.preventDefault();
+      if(index>=0)list.children[index].setAttribute('aria-selected','false');
+      index=e.key==='ArrowDown'?(index+1)%items.length:index<=0?items.length-1:index-1;
+      const option=list.children[index];
+      option.setAttribute('aria-selected','true');control.setAttribute('aria-activedescendant',option.id);
+      option.scrollIntoView({block:'nearest'});
+    }else if(e.key==='Enter'&&!list.hidden){
+      e.preventDefault();if(index>=0)choose(index);else close();
+    }
+  });
+  list.addEventListener('mousedown',e=>e.preventDefault());
+  list.addEventListener('click',e=>{const option=e.target.closest('[data-index]');if(option)choose(Number(option.dataset.index))});
+  control.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==control)close()},180));
+}
+
 function projectFundingField(d){
   const sources=uniqueOptions((d.resources||[]).map(r=>r.source));
   const types=d.budgetTypes||[];
@@ -286,7 +348,7 @@ function projectFields(d={},prefix='p',writing=false){
   return `<input type="hidden" name="${prefix}.formTemplate" value="${esc(template)}"><input type="hidden" name="${prefix}.strategicProjectName" value="${esc(d.strategicProjectName||'')}"><input type="hidden" data-strategic-reference value="${esc(JSON.stringify(d.strategicProjectReference||{}))}">
   ${notice('เลือกโครงการตามกลยุทธ์ในข้อ 3 ระบบเติมกลยุทธ์ให้โดยอัตโนมัติ หัวข้อที่เกี่ยวข้องเลือกได้หลายรายการ ช่องที่มีรายการแนะนำสามารถเลือกหรือพิมพ์ข้อมูลเพิ่มเติมได้',true)}
   ${section(1,'ชื่อกิจกรรม')}<div class="form-grid three">${field('title','ชื่อกิจกรรม *','text','class="activity-title"')}${select(`${prefix}.term`,'ภาคเรียน *',['1','2'],d.term||'', 'เลือกภาคเรียน')}${select(`${prefix}.academicYear`,'ปีการศึกษา *',yearOptions(d.academicYear),d.academicYear)}${select(`${prefix}.fiscalYear`,'ปีงบประมาณ *',yearOptions(d.fiscalYear),d.fiscalYear)}</div>
-  ${section(2,'ชื่อผู้รับผิดชอบกิจกรรม')}<div class="form-grid">${suggestedInput(`${prefix}.responsible`,'ผู้รับผิดชอบ * (คนแรกเป็นผู้รับผิดชอบหลัก คั่นรายชื่อด้วย ;)',d.responsible ?? boot.user.name,personOptions())}${select(`${prefix}.administrationGroup`,'กลุ่มบริหารงาน',withCurrent([...administrationOptions,...referenceOptions('administration_group')],d.administrationGroup),d.administrationGroup)}${field('group','กลุ่มสาระ / งาน *','text',`list="${prefix}-group-options"`)}</div>
+  ${section(2,'ชื่อผู้รับผิดชอบกิจกรรม')}<div class="form-grid">${suggestedInput(`${prefix}.responsible`,'ผู้รับผิดชอบ * (คนแรกเป็นผู้รับผิดชอบหลัก คั่นรายชื่อด้วย ;)',d.responsible ?? boot.user.name,personOptions())}${select(`${prefix}.administrationGroup`,'กลุ่มบริหารงาน',withCurrent([...administrationOptions,...referenceOptions('administration_group')],d.administrationGroup),d.administrationGroup)}${writing?`<div class="group-picker" data-group-picker>${field('group','กลุ่มสาระ / งาน *','text','role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="project-groups" placeholder="พิมพ์เพื่อค้นหาหรือกรอกชื่อเอง"')}<div role="listbox" aria-label="กลุ่มสาระและงานที่พบ" id="project-groups" hidden></div></div>`:field('group','กลุ่มสาระ / งาน *','text',`list="${prefix}-group-options"`)}</div>
   ${section(3,'ชื่อโครงการ (โครงการตามกลยุทธ์)')}${reference('strategicProject')}
   ${section(4,'สนองกลยุทธ์โรงเรียน')}${reference('strategy')}
   ${section(5,'ลักษณะของโครงการ')}<div class="form-grid">${select(`${prefix}.projectType`,'ลักษณะโครงการ *',['โครงการต่อเนื่อง','โครงการใหม่',...(!['โครงการต่อเนื่อง','โครงการใหม่','',undefined].includes(d.projectType)?[d.projectType]:[])],d.projectType)}</div>
@@ -356,7 +418,7 @@ function updateMaterialPricePicker(form,filterChanged=false){
   $('[data-action=add-price]',picker).disabled=!selected;
 }
 function resourcesEditor(resources=[],project=false){const rows=materialPrices();return `${project?'':notice('กรอกยี่ห้อแยกจากชื่อทั่วไปและคุณลักษณะ เพื่อให้ใบสำหรับเล่มโครงการไม่แสดงยี่ห้อ หากบัญชีราคาไม่ได้ระบุยี่ห้อ สามารถกรอกเองได้ กรุณาระบุแหล่งเงินและเดือนใช้เงินให้ครบ',true)}<section class="price-picker" data-price-picker aria-label="บัญชีราคากลางวัสดุ"><div class="price-picker-heading"><h3>${project?'รายการทรัพยากร':'บัญชีราคากลางวัสดุ'}</h3><span class="form-help" data-price-count role="status">พบ ${rows.length} รายการ</span></div><div class="form-grid">${input('priceSearch','ค้นหาวัสดุ / คุณลักษณะ / ยี่ห้อ','','search','placeholder="ค้นหาชื่อหรือรายละเอียดวัสดุ" autocomplete="off"')}${select('priceCategory','หมวดวัสดุ',uniqueOptions(rows.map(ref=>ref.data?.category)),'','ทุกหมวดวัสดุ')}${select('priceBrand','ยี่ห้อ',materialBrands(rows),'','ทุกยี่ห้อ')}<div class="full">${select('priceLookup','เลือกวัสดุและราคาต่อหน่วย',materialPriceOptions(rows),'',rows.length?'เลือกรายการวัสดุ':'ยังไม่มีบัญชีราคา')}</div></div><div data-price-details aria-live="polite">${materialPriceDetails()}</div><div class="actions">${btn('เพิ่มจากบัญชีราคา','add-price','','primary','disabled')}${btn('＋ เพิ่มรายการเอง','add-resource','','small')}<a href="/downloads/material-prices-2569.xlsx" download>ดาวน์โหลดไฟล์ราคาต้นฉบับ</a></div><p class="form-help">รายการที่ระบุช่วงราคาหรือราคาไม่ครบ ให้ตรวจไฟล์ต้นฉบับแล้วเพิ่มรายการเองตามราคาที่ตรวจสอบแล้ว</p></section><div data-resources>${resources.map(project?projectResourceCard:resourceCard).join('')}</div><datalist id="source-options">${state.references.filter(r=>r.kind==='source').map(r=>`<option value="${esc(r.name)}">`).join('')}</datalist><div class="resource-total">งบประมาณรวม <span data-grand-total>${money(totalData({resources}))}</span> บาท</div>`}
-function renderProjectEditor(p){const d=p?.data || {};$('#page').innerHTML=heading(p?'แก้ไขฉบับร่าง':'เขียนโครงการใหม่','บันทึกร่างได้ก่อนกรอกครบ ระบบจะตรวจความครบถ้วนเมื่อส่งตรวจ',btn('← รายการโครงการ','navigate','projects'))+`<section class="panel"><div class="panel-body"><form id="project-form" data-id="${p?.id || ''}" data-version="${p?.version || ''}">${projectFields(d,'p',true)}${resourcesEditor(d.resources||[],true)}<div class="error" role="alert"></div><div class="editor-footer"><div><strong>งบประมาณ <span data-grand-total>${money(totalData(d))}</span> บาท</strong><div class="form-help">${esc(projectStorageNote)}</div></div><div class="actions"><button type="submit" class="primary">บันทึกฉบับร่าง</button></div></div></form></div></section>`;recalcResources($('#project-form'))}
+function renderProjectEditor(p){const d=p?.data || {};$('#page').innerHTML=heading(p?'แก้ไขฉบับร่าง':'เขียนโครงการใหม่','บันทึกร่างได้ก่อนกรอกครบ ระบบจะตรวจความครบถ้วนเมื่อส่งตรวจ',btn('← รายการโครงการ','navigate','projects'))+`<section class="panel"><div class="panel-body"><form id="project-form" data-id="${p?.id || ''}" data-version="${p?.version || ''}">${projectFields(d,'p',true)}${resourcesEditor(d.resources||[],true)}<div class="error" role="alert"></div><div class="editor-footer"><div><strong>งบประมาณ <span data-grand-total>${money(totalData(d))}</span> บาท</strong><div class="form-help">${esc(projectStorageNote)}</div></div><div class="actions"><button type="submit" class="primary">บันทึกฉบับร่าง</button></div></div></form></div></section>`;installGroupPicker($('#project-form'));recalcResources($('#project-form'))}
 function compareProject(before,after){const keys=[...new Set([...Object.keys(before||{}),...Object.keys(after||{})])].filter(k=>!['resources','total','formTemplate','strategicProjectReference','referenceSelections','referenceDataVersion','legacyReferences','legacyReferenceResolutions'].includes(k)&&JSON.stringify(comparableProjectValue(before?.[k]))!==JSON.stringify(comparableProjectValue(after?.[k])));return `<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>ฉบับเดิม</th><th>เสนอเปลี่ยน</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${esc(projectFieldLabels[k]||k)}</td><td class="text-pre">${esc(projectValue(k,before?.[k],before))}</td><td class="text-pre">${esc(projectValue(k,after[k],after))}</td></tr>`).join('')}<tr><td>งบประมาณรวม</td><td>${money(totalData(before))} บาท</td><td>${money(totalData(after))} บาท</td></tr></tbody></table></div><details style="margin:15px 0"><summary>ทรัพยากรฉบับเดิม</summary>${resourceTable(before)}</details><details style="margin:15px 0"><summary>ทรัพยากรฉบับเสนอ</summary>${resourceTable(after)}</details>`}
 function comparableProjectValue(value){
   if(value===undefined||value===null)return '';
