@@ -3,6 +3,9 @@
 const DEMO_TABLES = ['projects', 'versions', 'requests', 'commitments', 'payments', 'summaries', 'audit', 'outbox', 'allocations', 'grants', 'grantImports', 'references', 'notifications'];
 const DEMO_NAMES = { teacher: 'ครูทดลอง', teacher2: 'ครูทดลองคนที่ 2', planner: 'เจ้าหน้าที่งานแผนทดลอง', plan_head: 'หัวหน้างานแผนทดลอง', director: 'ผู้อำนวยการทดลอง', procurement: 'พัสดุทดลอง', finance: 'การเงินทดลอง', admin: 'ผู้ดูแลระบบทดลอง', multi: 'ครูและงานแผนทดลอง' };
 const demoUsers = () => Object.entries(DEMO_NAMES).map(([username, name]) => ({ id: `u-${username}`, username, name, roles: username === 'multi' ? ['teacher', 'planner'] : [username === 'teacher2' ? 'teacher' : username], version: 1, disabled: false }));
+export function standardProfiles(){
+  return demoUsers().map(({username,name,roles})=>({username,name:name.replaceAll('ทดลอง',''),roles}));
+}
 const copy = value => structuredClone(value);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -256,6 +259,22 @@ export function createBrowserDemo({ domain, references, catalog, materials, publ
   async function api(path, data) {
     if (workspace) {
       const document = await read();
+      if(path==='/api/local-profiles' && data){
+        if(!Array.isArray(data.profiles)||!data.profiles.length||data.profiles.length>1000)fail(422,'รายชื่อผู้ใช้งานไม่ถูกต้อง');
+        const incoming=data.profiles.map(p=>{
+          if(!plain(p))fail(422,'รายชื่อผู้ใช้งานไม่ถูกต้อง');
+          return profileFields({username:p.username,name:p.name,roles:p.roles},{id:uuid(),version:1});
+        });
+        validateProfiles(incoming);
+        return update(stored=>{
+          const taken=new Set(stored.users.map(p=>p.username));
+          const additions=incoming.filter(p=>!taken.has(p.username));
+          const merged=[...stored.users,...additions];
+          validateProfiles(merged);
+          stored.users=merged;
+          return {added:additions.length,skipped:incoming.length-additions.length};
+        });
+      }
       if (path === '/api/setup') {
         if (!data) return { required: !document.users.length, mode: 'browser-local', profiles: copy(document.users.filter(user => !user.disabled)) };
         const user = await update(stored => {

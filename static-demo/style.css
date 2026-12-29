@@ -20,3 +20,14 @@
     .user-name { max-width: 120px; }
   }
 }
+
+.login-form-wrap,.login-form-wrap>div{min-width:0}
+.login-form-wrap>div{width:100%;max-width:420px}
+#profile-picker{margin-top:24px}
+#profile-picker select,#profile-picker button,#profile-picker summary{font-size:16px;min-height:46px}
+#profile-picker summary{cursor:pointer;padding:12px 0;color:#185c54}
+#profile-picker details button{display:block;width:100%;margin-bottom:12px}
+#profile-picker .profile-note{margin:16px 0 8px}
+#profile-picker [data-roles]{overflow-wrap:anywhere;margin:-8px 0 16px}
+#profile-picker input{max-width:100%}
+@media (min-width:781px) and (max-width:1100px){.login{grid-template-columns:42% 58%}.login-hero{padding:36px 24px}.login-story h1{font-size:29px}.login-form-wrap{padding:24px}}

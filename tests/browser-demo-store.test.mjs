@@ -455,3 +455,21 @@ test('a queued project save returns only projects visible after a concurrent pro
   assert.deepEqual(result.state.projects.map(project => project.id), [ownProject.id]);
   assert.ok(!result.state.projects.some(project => project.id === privateProject.id));
 });
+
+test('new device can pick standard roles and importing names never replaces existing accounts',async()=>{
+  const {standardProfiles}=await import('../static-demo/browser-store.mjs');
+  const workspace=app({workspace:true});
+  const profiles=standardProfiles();
+  assert.equal(profiles.length,9);
+  const result=await workspace.api('/api/local-profiles',{profiles});
+  assert.equal(result.added,9);
+  await login(workspace,'procurement');
+  assert.deepEqual((await workspace.api('/api/bootstrap')).user.roles,['procurement']);
+  const before=await workspace.api('/api/setup');
+  const merged=await workspace.api('/api/local-profiles',{profiles:[...profiles.map(p=>({...p,name:'changed'})),{username:'extra',name:'ครูเพิ่ม',roles:['teacher']}]});
+  assert.equal(merged.skipped,9);
+  assert.equal(merged.added,1);
+  assert.deepEqual((await workspace.api('/api/setup')).profiles.slice(0,9),before.profiles);
+  await assert.rejects(workspace.api('/api/local-profiles',{profiles:[...profiles,profiles[0]]}),{status:422});
+  assert.equal((await workspace.api('/api/setup')).profiles.length,10);
+});

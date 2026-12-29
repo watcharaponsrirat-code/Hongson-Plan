@@ -55,16 +55,66 @@ startApplication=async function(){
 function localWelcome(body) {
   return `<div class="login"><div class="login-hero"><div class="brand"><div class="brand-mark">H</div><div><strong>ห้องสอนศึกษา</strong><small>PLAN & BUDGET</small></div></div><div class="login-story"><div class="eyebrow">งานแผนและงบประมาณ</div><h1>วางแผนชัดเจน<br>ติดตามได้ทุกขั้นตอน</h1><p>จัดทำโครงการ เลือกวัสดุจากบัญชีราคา และติดตามงบประมาณพร้อมเอกสารประกอบ</p></div><div class="login-footer">โรงเรียนห้องสอนศึกษา ในพระอุปถัมภ์ฯ</div></div><div class="login-form-wrap"><div><p><a href="?view=procurement">ดึงข้อมูลพัสดุ ปี 2569–2570</a></p><p><a href="?view=allocations">ดูยอดงบจัดสรรปี 2570</a></p>${body}</div></div></div>`;
 }
-renderSetup = function(message = '') {
-  app.innerHTML = localWelcome(`<form id="local-setup-form" class="login-form"><h2>ตั้งค่าพื้นที่ทำงาน</h2><p>กรอกชื่อผู้ดูแลเพื่อเริ่มบันทึกงานแผนในเบราว์เซอร์นี้</p>${input('name','ชื่อผู้ใช้งาน *','','text','required maxlength="200" autocomplete="name"')}${input('username','ชื่อบัญชี *','','text','required pattern="[a-zA-Z0-9_.\\-]{3,64}" minlength="3" maxlength="64" placeholder="เช่น watcharapon" autocomplete="username"')}<p class="form-help">ชื่อบัญชีใช้ตัวอักษรอังกฤษ ตัวเลข จุด ขีดกลาง หรือขีดล่าง 3–64 ตัว</p><div class="error" role="alert">${esc(message)}</div><button type="submit" class="primary">สร้างพื้นที่ทำงาน</button><div class="demo-accounts"><p>${esc(demoStorageNote)}</p><p>${esc(localAccessNote)}</p><p>${esc(demoReferenceNote)}</p></div></form>`);
-};
+function customSetup(message = '') {
+  app.innerHTML = localWelcome(`<button type="button" data-picker>← เลือกผู้ใช้งาน</button><form id="local-setup-form" class="login-form"><h2>ตั้งค่าพื้นที่ทำงาน</h2><p>กรอกชื่อผู้ดูแลเพื่อเริ่มบันทึกงานแผนในเบราว์เซอร์นี้</p>${input('name','ชื่อผู้ใช้งาน *','','text','required maxlength="200" autocomplete="name"')}${input('username','ชื่อบัญชี *','','text','required pattern="[a-zA-Z0-9_.\\-]{3,64}" minlength="3" maxlength="64" placeholder="เช่น watcharapon" autocomplete="username"')}<p class="form-help">ชื่อบัญชีใช้ตัวอักษรอังกฤษ ตัวเลข จุด ขีดกลาง หรือขีดล่าง 3–64 ตัว</p><div class="error" role="alert">${esc(message)}</div><button type="submit" class="primary">สร้างพื้นที่ทำงาน</button><div class="demo-accounts"><p>${esc(demoStorageNote)}</p><p>${esc(localAccessNote)}</p><p>${esc(demoReferenceNote)}</p></div></form>`);
+  $('[data-picker]').onclick=()=>renderLogin();
+}
 
-renderLogin = async function(message = '') {
-  try {
-    const setup = await browserDemo.api('/api/setup');
-    if (setup.required) { renderSetup(message); return; }
-    app.innerHTML = localWelcome(`<form id="login-form" class="login-form"><h2>เข้าสู่พื้นที่ทำงาน</h2><p>เลือกชื่อผู้ดำเนินงานในเครื่องนี้</p>${select('username','ผู้ใช้งาน',setup.profiles.map(user=>({value:user.username,label:user.name+' · '+user.roles.map(role=>roleNames[role]).join(', ')})),sessionRecovery?.user.username||setup.profiles[0]?.username,null)}<div class="error" role="alert">${esc(message)}</div><button type="submit" class="primary">เปิดพื้นที่ทำงาน</button><div class="demo-accounts"><p>${esc(localAccessNote)}</p><p>${esc(demoStorageNote)}</p><p>${esc(demoReferenceNote)}</p></div></form>`);
-  } catch (error) { app.innerHTML=localWelcome(`<div class="login-form"><h2>เปิดพื้นที่ทำงานไม่สำเร็จ</h2><p role="alert">${esc(error.message)}</p><p>${esc(demoStorageNote)}</p></div>`); }
+
+renderSetup = function(message=''){showProfilePicker([],message)};
+function showProfilePicker(existing,message=''){
+  const fresh=!existing.length;
+  const profiles=fresh?__store.standardProfiles():existing;
+  const selected=sessionRecovery?.user.username||profiles[0].username;
+  const options=profiles.map(p=>({value:p.username,label:p.name+(profiles.filter(x=>x.name===p.name).length>1?' ('+p.username+')':'')}));
+  app.innerHTML=localWelcome(`<form id="profile-picker" class="login-form">
+    <h2>เข้าสู่พื้นที่ทำงาน</h2><p>เลือกผู้ใช้งานเพื่อเปิดหน้าที่เกี่ยวข้อง</p>
+    ${select('username','ผู้ใช้งาน',options,selected,null)}
+    <p data-roles></p>
+    <div class="error" role="alert">${esc(message)}</div>
+    <button type="submit" class="primary">เปิดพื้นที่ทำงาน</button>
+    <p class="profile-note">รายชื่อและข้อมูลงานเก็บแยกในแต่ละเบราว์เซอร์ ทุกคนที่เปิดเครื่องนี้เลือกใช้บทบาทได้</p>
+    <details><summary>จัดการรายชื่อผู้ใช้</summary>
+      ${fresh?'<button type="button" data-custom>ตั้งชื่อบัญชีเอง</button>':'<button type="button" data-export-users>ดาวน์โหลดรายชื่อไปใช้บน iPad</button><button type="button" data-standard>เพิ่มรายชื่อมาตรฐาน</button>'}
+      <label>นำเข้ารายชื่อจากคอม (.json)<input type="file" data-profiles accept=".json,application/json"></label>
+      <small>ย้ายเฉพาะชื่อ บัญชี และบทบาท ข้ามบัญชีที่มีอยู่แล้ว</small>
+    </details></form>`);
+  const form=$('#profile-picker'),pick=$('select',form),submit=$('[type=submit]',form);
+  pick.onchange=()=>{$('[data-roles]',form).textContent=profiles.find(p=>p.username===pick.value)?.roles.map(role=>roleNames[role]).join(' · ')||''};
+  pick.onchange();
+  async function add(profiles){
+    const result=await browserDemo.api('/api/local-profiles',{profiles});
+    await renderLogin('เพิ่มแล้ว '+result.added+' บัญชี · ข้ามบัญชีเดิม '+result.skipped+' บัญชี');
+  }
+  if(fresh)$('[data-custom]',form).onclick=()=>customSetup();
+  else{
+    $('[data-export-users]',form).onclick=()=>demoDownload('hongson-users.json',JSON.stringify({format:'hongson-users-v1',profiles:existing.map(({name,username,roles})=>({name,username,roles}))}),'application/json');
+    $('[data-standard]',form).onclick=()=>add(__store.standardProfiles()).catch(e=>showError(e,form));
+  }
+  $('[data-profiles]',form).onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    try{
+      if(file.size>2000000)throw Error('ไฟล์รายชื่อใหญ่เกินกำหนด');
+      const source=JSON.parse(await file.text());
+      if(source.format!=='hongson-users-v1')throw Error('กรุณาเลือกไฟล์ hongson-users.json');
+      await add(source.profiles);
+    }catch(error){showError(error,form);e.target.value=''}
+  };
+  form.onsubmit=async e=>{
+    e.preventDefault();e.stopPropagation();
+    if(submit.disabled)return;
+    submit.disabled=true;
+    try{
+      if(fresh)await browserDemo.api('/api/local-profiles',{profiles});
+      await browserDemo.api('/api/login',{username:pick.value});
+      await completeLogin();
+    }catch(error){showError(error,form)}
+    finally{submit.disabled=false}
+  };
+}
+renderLogin=async function(message=''){
+  try{const setup=await browserDemo.api('/api/setup');showProfilePicker(setup.profiles,message)}
+  catch(error){app.innerHTML=localWelcome(`<div class="login-form"><h2>เปิดพื้นที่ทำงานไม่สำเร็จ</h2><p role="alert">${esc(error.message)}</p></div>`)}
 };
 
 const originalDemoRenderDashboard = renderDashboard;
