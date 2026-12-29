@@ -261,3 +261,17 @@ test('group search matches the first Thai consonant, saved names and school work
   assert.equal(groupMatches('แผนงาน').filter(name=>name==='งานแผนงานและงบประมาณ').length,1);
   assert.equal(groupMatches('  ').length,0);
 });
+
+test('administration choices cover all school groups in the grant register and keep existing entries',()=>{
+  const grants=JSON.parse(readFileSync(new URL('../public/grants-2570.pages.json',import.meta.url),'utf8'));
+  const groups=[...new Set(grants.map(g=>g.group).filter(g=>g.startsWith('กลุ่มบริหารงาน')))];
+  assert.equal(groups.length,6);
+  const {projectFields,groupMatches}=editor();
+  const html=projectFields({administrationGroup:'กลุ่มเดิม'},'p',true);
+  const select=html.match(/<select name="p\.administrationGroup"[^>]*>([\s\S]*?)<\/select>/)[1];
+  for(const name of groups){
+    assert.equal(select.split('value="'+name+'"').length,2);
+    assert.ok(groupMatches(name).includes(name));
+  }
+  assert.match(select,/value="กลุ่มเดิม" selected/);
+});
