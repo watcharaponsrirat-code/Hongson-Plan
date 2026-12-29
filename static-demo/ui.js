@@ -62,9 +62,9 @@ function customSetup(message = '') {
 
 
 renderSetup = function(message=''){showProfilePicker([],message)};
-function showProfilePicker(existing,message=''){
+function showProfilePicker(existing,message='',suggested=[]){
   const fresh=!existing.length;
-  const profiles=fresh?__store.standardProfiles():existing;
+  const profiles=fresh?__store.standardProfiles():[...existing,...suggested];
   const selected=sessionRecovery?.user.username||profiles[0].username;
   const options=profiles.map(p=>({value:p.username,label:p.name+(profiles.filter(x=>x.name===p.name).length>1?' ('+p.username+')':'')}));
   app.innerHTML=localWelcome(`<form id="profile-picker" class="login-form">
@@ -105,7 +105,9 @@ function showProfilePicker(existing,message=''){
     if(submit.disabled)return;
     submit.disabled=true;
     try{
-      if(fresh)await browserDemo.api('/api/local-profiles',{profiles});
+      if(fresh||suggested.some(p=>p.username===pick.value)){
+        await browserDemo.api('/api/local-profiles',{profiles:__store.standardProfiles()});
+      }
       await browserDemo.api('/api/login',{username:pick.value});
       await completeLogin();
     }catch(error){showError(error,form)}
@@ -113,7 +115,7 @@ function showProfilePicker(existing,message=''){
   };
 }
 renderLogin=async function(message=''){
-  try{const setup=await browserDemo.api('/api/setup');showProfilePicker(setup.profiles,message)}
+  try{const setup=await browserDemo.api('/api/setup');showProfilePicker(setup.profiles,message,setup.suggested)}
   catch(error){app.innerHTML=localWelcome(`<div class="login-form"><h2>เปิดพื้นที่ทำงานไม่สำเร็จ</h2><p role="alert">${esc(error.message)}</p></div>`)}
 };
 

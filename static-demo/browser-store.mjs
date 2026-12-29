@@ -276,7 +276,13 @@ export function createBrowserDemo({ domain, references, catalog, materials, publ
         });
       }
       if (path === '/api/setup') {
-        if (!data) return { required: !document.users.length, mode: 'browser-local', profiles: copy(document.users.filter(user => !user.disabled)) };
+        if (!data) {
+          const profiles=copy(document.users.filter(user=>!user.disabled));
+          const taken=new Set(document.users.map(user=>user.username));
+          const personal=profiles.some(user=>PROFILE_ROLES.every(role=>user.roles.includes(role)));
+          const suggested=personal?standardProfiles().filter(user=>!taken.has(user.username)):[];
+          return {required:!document.users.length,mode:'browser-local',profiles,suggested};
+        }
         const user = await update(stored => {
           if (stored.users.length) fail(409, 'พื้นที่ทำงานนี้ตั้งค่าแล้ว กรุณาเลือกผู้ใช้งาน');
           const user = profileFields({ ...data, disabled: false }, { id: uuid(), version: 1, roles: [...PROFILE_ROLES] });

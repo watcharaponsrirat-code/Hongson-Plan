@@ -473,3 +473,19 @@ test('new device can pick standard roles and importing names never replaces exis
   await assert.rejects(workspace.api('/api/local-profiles',{profiles:[...profiles,profiles[0]]}),{status:422});
   assert.equal((await workspace.api('/api/setup')).profiles.length,10);
 });
+
+test('personal workspace offers standard logins alongside the existing owner without changing stored accounts',async()=>{
+  const workspace=app({workspace:true});
+  await setupWorkspace(workspace,'personal.admin');
+  const first=await workspace.api('/api/setup');
+  assert.equal(first.profiles.length,1);
+  assert.equal(first.suggested.length,9);
+  assert.ok(first.suggested.some(p=>p.username==='procurement'));
+  await workspace.api('/api/local-profiles',{profiles:first.suggested});
+  const after=await workspace.api('/api/setup');
+  assert.deepEqual(after.profiles[0],first.profiles[0]);
+  assert.equal(after.profiles.length,10);
+  assert.deepEqual(after.suggested,[]);
+  await login(workspace,'procurement');
+  assert.deepEqual((await workspace.api('/api/bootstrap')).user.roles,['procurement']);
+});
