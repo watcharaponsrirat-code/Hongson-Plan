@@ -2185,7 +2185,7 @@ const browserDemo = __store.createBrowserDemo({
   sessionStorage: globalThis.sessionStorage,
   sessionKey: 'hongson-pages-demo-user:' + __demoScope,
 });
-const { SOPAA_STAGES, PROJECT_TEMPLATE_ID, PROJECT_PRINT_CSS, projectTemplateHtml, resourceLineTotal } = __template; const { projectReferenceEditor, collectProjectReferences, installReferencePickers } = __picker; const { buildDashboard } = __dashboard; const { grantImportYear, previewGrants, grantPeriod, fundingLabels, grantKey } = __grants; const { readGrantWorkbook } = __workbook; const { flatValues } = __activitySheets;
+const { SOPAA_STAGES, PROJECT_TEMPLATE_ID, PROJECT_PRINT_CSS, projectTemplateHtml, resourceLineTotal } = __template; const { projectReferenceEditor, collectProjectReferences, installReferencePickers } = __picker; const { buildDashboard } = __dashboard; const { grantImportYear, previewGrants, grantPeriod, fundingLabels, fundingIndex, grantKey } = __grants; const { readGrantWorkbook } = __workbook; const { flatValues } = __activitySheets;
 const templateStyles = document.createElement('style');
 templateStyles.textContent = PROJECT_PRINT_CSS;
 document.head.append(templateStyles);
@@ -2447,7 +2447,19 @@ function implementationEditor(rows=[]){
 function evaluationEditorRow(row={}) {
   return `<div class="evaluation-editor-row" data-evaluation-row>${area('evaluation.indicator','ตัวชี้วัดความสำเร็จ',row.indicator)}${suggestedInput('evaluation.method','วิธีการประเมิน',row.method,['การสังเกต','การสอบถาม','การสัมภาษณ์','การทดสอบ','การประเมินผลงาน','การประเมินความพึงพอใจ','การตรวจเอกสาร'])}${suggestedInput('evaluation.tool','เครื่องมือที่ใช้',row.tool,['แบบสังเกต','แบบสอบถาม','แบบสัมภาษณ์','แบบทดสอบ','แบบประเมินผลงาน','แบบประเมินความพึงพอใจ','แบบบันทึกผล'])}${btn('ลบแถว','remove-evaluation','','small danger')}</div>`;
 }
-function projectFields(d={},prefix='p'){
+function projectFundingField(d){
+  const sources=uniqueOptions((d.resources||[]).map(r=>r.source));
+  const types=d.budgetTypes||[];
+  const mixed=sources.length>1||types.length>1;
+  const selected=mixed?'':sources[0]||types[0]||'';
+  const options=uniqueOptions([...budgetTypeOptions,...sources]);
+  const keep=mixed?'คงแหล่งเงินเดิมตามรายการ':'เลือกแหล่งงบประมาณ';
+  return `<div data-project-funding="${esc(JSON.stringify(types))}" data-mixed="${mixed}">
+    ${select('projectFunding','แหล่งงบประมาณทั้งโครงการ',options,selected,keep)}
+    <p class="form-help">${mixed?'โครงการนี้มีหลายแหล่งเงิน หากเลือกใหม่จะใช้แหล่งเดียวกันทุกรายการ':'เลือกครั้งเดียวสำหรับทุกรายการทรัพยากร'}</p>
+  </div>`;
+}
+function projectFields(d={},prefix='p',writing=false){
   const refs=kind=>state.references.filter(r=>r.kind===kind).map(r=>({value:kind==='strategic_project'?r.id:r.name,label:r.name}));
   const field=(key,label,type='text',extra='')=>input(`${prefix}.${key}`,label,d[key],type,extra);
   const text=(key,label)=>area(`${prefix}.${key}`,label,d[key]);
@@ -2474,14 +2486,14 @@ function projectFields(d={},prefix='p'){
   ${implementationEditor(d.implementationSteps||[])}
   <details ${d.steps?'open':''}><summary>รายละเอียดขั้นตอนเดิม / หมายเหตุเพิ่มเติม</summary><div class="form-grid">${text('steps','รายละเอียดขั้นตอนเพิ่มเติม')}</div></details>
   ${section(16,'ระยะเวลาดำเนินการช่วงเดือน')}<div class="form-grid three">${field('startDate','วันเริ่มกิจกรรม *','date')}${field('endDate','วันสิ้นสุดกิจกรรม *','date')}${suggestedInput(`${prefix}.activityPeriod`,'ช่วงเดือนดำเนินการ',d.activityPeriod,[...monthOptions,'ตลอดปีการศึกษา','ตลอดภาคเรียน'])}${select(`${prefix}.quarter`,'ไตรมาสที่',withCurrent(['1','2','3','4'],d.quarter).map(value=>({value,label:({'1':'ไตรมาส 1 · ตุลาคม–ธันวาคม','2':'ไตรมาส 2 · มกราคม–มีนาคม','3':'ไตรมาส 3 · เมษายน–มิถุนายน','4':'ไตรมาส 4 · กรกฎาคม–กันยายน'})[value]||value})),d.quarter)}${suggestedInput(`${prefix}.procurementMonth`,'จัดซื้อวัสดุอุปกรณ์ในเดือน',d.procurementMonth,monthOptions)}${suggestedInput(`${prefix}.activityMonth`,'ดำเนินการจัดกิจกรรมในเดือน',d.activityMonth,monthOptions)}</div><p class="form-help">ไตรมาสอ้างอิงปีงบประมาณ</p>
-  ${section(17,'งบประมาณ')}<p>งบประมาณรวม <strong data-grand-total>${money(totalData(d))}</strong> บาท</p><p class="form-help">คำนวณจากรายการทรัพยากร เลือกประเภทงบประมาณตามเอกสารโครงการ</p><div class="budget-types">${budgetTypeOptions.map(value=>`<label class="inline-check"><input type="checkbox" name="budgetType" value="${value}" ${(d.budgetTypes||[]).includes(value)?'checked':''}>${value}</label>`).join('')}</div><div class="form-grid">${field('budgetOther','งบประมาณอื่น ๆ ระบุ')}</div>
+  ${section(17,'งบประมาณ')}<p>งบประมาณรวม <strong data-grand-total>${money(totalData(d))}</strong> บาท</p>${writing?projectFundingField(d):`<p class="form-help">คำนวณจากรายการทรัพยากร เลือกประเภทงบประมาณตามเอกสารโครงการ</p><div class="budget-types">${budgetTypeOptions.map(value=>`<label class="inline-check"><input type="checkbox" name="budgetType" value="${value}" ${(d.budgetTypes||[]).includes(value)?'checked':''}>${value}</label>`).join('')}</div>`}<div class="form-grid">${field('budgetOther','งบประมาณอื่น ๆ ระบุ')}</div>
   ${section(18,'การประเมินผล')}<div data-evaluation-rows>${(d.evaluationRows?.length?d.evaluationRows:[{}]).map(evaluationEditorRow).join('')}</div>${btn('＋ เพิ่มตัวชี้วัด','add-evaluation','','small')}<details ${d.evaluation?'open':''}><summary>รายละเอียดการประเมินเดิม / หมายเหตุเพิ่มเติม</summary><div class="form-grid">${text('evaluation','รายละเอียดการประเมินเพิ่มเติม')}</div></details>
   ${section(19,'ผลที่คาดว่าจะได้รับ')}<div class="form-grid">${text('expectedResults','ผลที่คาดว่าจะได้รับ *')}</div>
   <details class="signature-editor"><summary>รายชื่อในช่องลงนามและหน้าพิจารณาโครงการ</summary><p class="form-help">เว้นว่างเพื่อเขียนชื่อภายหลังได้ รายชื่อส่วนนี้ใช้ในแบบพิมพ์ การตรวจและอนุมัติในระบบดำเนินการตามสิทธิ์ผู้ใช้</p><div class="form-grid">${Object.entries(signatureLabels).map(([key,label])=>suggestedInput(`signature.${key}`,label,d.signatories?.[key]||'',key==='proposerPosition'?['ครู','หัวหน้ากลุ่มสาระการเรียนรู้','หัวหน้างาน','รองผู้อำนวยการ']:personOptions())).join('')}</div></details>
   <datalist id="${prefix}-group-options">${refs('group').map(r=>`<option value="${esc(r.value)}">`).join('')}</datalist>`;
 }
 function projectResourceCard(r={},index=0){
-  const kept={spec:r.spec||'',brand:r.brand||'',priceVersion:r.priceVersion||'',priceDate:r.priceDate||'',spending:r.spending||[],total:resourceLineTotal(r)};
+  const kept={source:r.source||'',spec:r.spec||'',brand:r.brand||'',priceVersion:r.priceVersion||'',priceDate:r.priceDate||'',spending:r.spending||[],total:resourceLineTotal(r)};
   return `<div class="resource-card" data-resource data-resource-id="${esc(r.id||'')}" data-price-reference="${esc(JSON.stringify(r.priceReference||null))}" data-project-resource="${esc(JSON.stringify(kept))}">
     <div class="resource-head"><strong>รายการที่ ${index+1}</strong>${btn('ลบรายการ','remove-resource','','small danger')}</div>
     <div class="resource-fields">
@@ -2489,16 +2501,12 @@ function projectResourceCard(r={},index=0){
       ${input('r.quantity','จำนวน *',r.quantity??1,'number','min="0" step="0.001" data-calc')}
       ${suggestedInput('r.unit','หน่วย *',r.unit,withCurrent([...unitOptions,...materialPrices().map(ref=>ref.data?.unit)],r.unit))}
       ${input('r.unitPrice','ราคาต่อหน่วย (บาท) *',baht(r.unitPrice),'number','min="0" step="0.01" data-calc')}
-      ${suggestedInput('r.source','แหล่งงบประมาณ *',r.source,uniqueOptions([...budgetTypeOptions,...referenceOptions('source')]))}
       <div class="resource-total">จำนวนเงิน <span data-resource-total>${money(kept.total)}</span> บาท</div>
     </div></div>`;
 }
 function appendResource(form,resource){
   const project=form.id==='project-form';
-  if(project&&!resource.source){
-    const selected=$$('[name=budgetType]:checked',form);
-    if(selected.length===1)resource.source=selected[0].value;
-  }
+  if(project)resource={...resource,source:''};
   const render=project?projectResourceCard:resourceCard;
   $('[data-resources]',form).insertAdjacentHTML('beforeend',render(resource,$$('[data-resource]',form).length));
   recalcResources(form);
@@ -2531,7 +2539,7 @@ function updateMaterialPricePicker(form,filterChanged=false){
   $('[data-action=add-price]',picker).disabled=!selected;
 }
 function resourcesEditor(resources=[],project=false){const rows=materialPrices();return `${project?'':notice('กรอกยี่ห้อแยกจากชื่อทั่วไปและคุณลักษณะ เพื่อให้ใบสำหรับเล่มโครงการไม่แสดงยี่ห้อ หากบัญชีราคาไม่ได้ระบุยี่ห้อ สามารถกรอกเองได้ กรุณาระบุแหล่งเงินและเดือนใช้เงินให้ครบ',true)}<section class="price-picker" data-price-picker aria-label="บัญชีราคากลางวัสดุ"><div class="price-picker-heading"><h3>${project?'รายการทรัพยากร':'บัญชีราคากลางวัสดุ'}</h3><span class="form-help" data-price-count role="status">พบ ${rows.length} รายการ</span></div><div class="form-grid">${input('priceSearch','ค้นหาวัสดุ / คุณลักษณะ / ยี่ห้อ','','search','placeholder="ค้นหาชื่อหรือรายละเอียดวัสดุ" autocomplete="off"')}${select('priceCategory','หมวดวัสดุ',uniqueOptions(rows.map(ref=>ref.data?.category)),'','ทุกหมวดวัสดุ')}${select('priceBrand','ยี่ห้อ',materialBrands(rows),'','ทุกยี่ห้อ')}<div class="full">${select('priceLookup','เลือกวัสดุและราคาต่อหน่วย',materialPriceOptions(rows),'',rows.length?'เลือกรายการวัสดุ':'ยังไม่มีบัญชีราคา')}</div></div><div data-price-details aria-live="polite">${materialPriceDetails()}</div><div class="actions">${btn('เพิ่มจากบัญชีราคา','add-price','','primary','disabled')}${btn('＋ เพิ่มรายการเอง','add-resource','','small')}<a href="./public/downloads/material-prices-2569.xlsx" download>ดาวน์โหลดไฟล์ราคาต้นฉบับ</a></div><p class="form-help">รายการที่ระบุช่วงราคาหรือราคาไม่ครบ ให้ตรวจไฟล์ต้นฉบับแล้วเพิ่มรายการเองตามราคาที่ตรวจสอบแล้ว</p></section><div data-resources>${resources.map(project?projectResourceCard:resourceCard).join('')}</div><datalist id="source-options">${state.references.filter(r=>r.kind==='source').map(r=>`<option value="${esc(r.name)}">`).join('')}</datalist><div class="resource-total">งบประมาณรวม <span data-grand-total>${money(totalData({resources}))}</span> บาท</div>`}
-function renderProjectEditor(p){const d=p?.data || {};$('#page').innerHTML=heading(p?'แก้ไขฉบับร่าง':'เขียนโครงการใหม่','บันทึกร่างได้ก่อนกรอกครบ ระบบจะตรวจความครบถ้วนเมื่อส่งตรวจ',btn('← รายการโครงการ','navigate','projects'))+`<section class="panel"><div class="panel-body"><form id="project-form" data-id="${p?.id || ''}" data-version="${p?.version || ''}">${grantPicker(p)}${projectFields(d)}${resourcesEditor(d.resources||[],true)}<div class="error" role="alert"></div><div class="editor-footer"><div><strong>งบประมาณ <span data-grand-total>${money(totalData(d))}</span> บาท</strong><div class="form-help">${esc(projectStorageNote)}</div></div><div class="actions"><button type="submit" class="primary">บันทึกฉบับร่าง</button></div></div></form></div></section>`;recalcResources($('#project-form'))}
+function renderProjectEditor(p){const d=p?.data || {};$('#page').innerHTML=heading(p?'แก้ไขฉบับร่าง':'เขียนโครงการใหม่','บันทึกร่างได้ก่อนกรอกครบ ระบบจะตรวจความครบถ้วนเมื่อส่งตรวจ',btn('← รายการโครงการ','navigate','projects'))+`<section class="panel"><div class="panel-body"><form id="project-form" data-id="${p?.id || ''}" data-version="${p?.version || ''}">${grantPicker(p)}${projectFields(d,'p',true)}${resourcesEditor(d.resources||[],true)}<div class="error" role="alert"></div><div class="editor-footer"><div><strong>งบประมาณ <span data-grand-total>${money(totalData(d))}</span> บาท</strong><div class="form-help">${esc(projectStorageNote)}</div></div><div class="actions"><button type="submit" class="primary">บันทึกฉบับร่าง</button></div></div></form></div></section>`;recalcResources($('#project-form'))}
 function compareProject(before,after){const keys=[...new Set([...Object.keys(before||{}),...Object.keys(after||{})])].filter(k=>!['resources','total','formTemplate','strategicProjectReference','referenceSelections','referenceDataVersion','legacyReferences','legacyReferenceResolutions'].includes(k)&&JSON.stringify(comparableProjectValue(before?.[k]))!==JSON.stringify(comparableProjectValue(after?.[k])));return `<div class="table-wrap"><table><thead><tr><th>รายการ</th><th>ฉบับเดิม</th><th>เสนอเปลี่ยน</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${esc(projectFieldLabels[k]||k)}</td><td class="text-pre">${esc(projectValue(k,before?.[k],before))}</td><td class="text-pre">${esc(projectValue(k,after[k],after))}</td></tr>`).join('')}<tr><td>งบประมาณรวม</td><td>${money(totalData(before))} บาท</td><td>${money(totalData(after))} บาท</td></tr></tbody></table></div><details style="margin:15px 0"><summary>ทรัพยากรฉบับเดิม</summary>${resourceTable(before)}</details><details style="margin:15px 0"><summary>ทรัพยากรฉบับเสนอ</summary>${resourceTable(after)}</details>`}
 function comparableProjectValue(value){
   if(value===undefined||value===null)return '';
@@ -2548,12 +2556,21 @@ function collectProject(form,prefix='p'){
   data.implementationSteps=$$('[data-implementation-row]',form).map(row=>({stage:$('[name="step.stage"]',row).value,activity:$('[name="step.activity"]',row).value.trim(),period:$('[name="step.period"]',row).value.trim(),responsible:$('[name="step.responsible"]',row).value.trim()})).filter(row=>row.activity||row.period||row.responsible);
   data.evaluationRows=$$('[data-evaluation-row]',form).map(row=>({indicator:$('[name="evaluation.indicator"]',row).value.trim(),method:$('[name="evaluation.method"]',row).value.trim(),tool:$('[name="evaluation.tool"]',row).value.trim()})).filter(row=>row.indicator||row.method||row.tool);
   data.budgetTypes=$$('[name="budgetType"]:checked',form).map(el=>el.value);
+  const funding=$('[data-project-funding]',form);
+  const shared=funding?$('select',funding).value:'';
+  if(funding){
+    const type=shared&&budgetTypeOptions.find(option=>fundingIndex(option)===fundingIndex(shared));
+    data.budgetTypes=shared?[type||'อื่นๆ']:funding.dataset.mixed==='true'?JSON.parse(funding.dataset.projectFunding):[];
+    if(shared&&!type&&!data.budgetOther)data.budgetOther=shared;
+  }
   data.signatories=Object.fromEntries($$('[name^="signature."]',form).map(el=>[el.name.slice(10),el.value.trim()]));
   data.strategicProjectReference=JSON.parse($('[data-strategic-reference]',form)?.value||'{}');
   Object.assign(data,collectProjectReferences(form,state.schoolReferenceCatalog));
   data.resources=$$('[data-resource]',form).map(card=>{const r={};for(const el of $$('[name^="r."]',card))r[el.name.slice(2)]=el.value.trim();r.quantity=Number(r.quantity);r.unitPrice=satang(r.unitPrice);if(card.dataset.priceReference)r.priceReference=JSON.parse(card.dataset.priceReference);if(card.dataset.resourceId)r.id=card.dataset.resourceId;if(card.dataset.projectResource){
       const {spending,total,...metadata}=JSON.parse(card.dataset.projectResource);
       Object.assign(r,metadata);
+      if(shared||funding?.dataset.mixed==='false')r.source=shared;
+      else if(funding&&!r.id&&funding.dataset.mixed==='true')throw Error('กรุณาเลือกแหล่งงบประมาณในข้อ 17 ก่อนเพิ่มรายการในโครงการที่มีหลายแหล่งเงิน');
       r.spending=total===resourceLineTotal(r)?spending:[];
       if(!r.spending.length)r.noMonthlySplit=true;
     }else r.spending=$$('.spending-row',card).map(row=>({month:$('[name=month]',row).value,amount:satang($('[name=amount]',row).value)})).filter(s=>s.month);return r});

@@ -1,3 +1,4 @@
+import { fundingIndex } from '../public/grant-model.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ function editor(stateOverride = {}) {
   const listeners = {};
   const modal = {style:{},open:false,showModal(){this.open=true;}};
   const context = vm.createContext({
-    ...template, ...referencePicker, structuredClone, setTimeout, clearTimeout,
+    ...template, ...referencePicker, fundingIndex, structuredClone, setTimeout, clearTimeout,
     testState: {references:[],projects:[],requests:[],versions:[],commitments:[],attachments:[],audit:[],...stateOverride},
     document: {
       createElement: () => ({}), head: { append() {} }, querySelector: selector => selector==='#modal'?modal:{},
@@ -203,4 +204,23 @@ test('writing a project shows only resource amounts while change requests retain
   assert.match(html,/24.00/);
   assert.doesNotMatch(html,/เดือนใช้เงิน|data-spending|add-month|data-spend-check|name="r.priceDate"/);
   assert.match(resourcesEditor(items),/data-spending/);
+});
+
+test('writing uses one source for manual and catalog resources and keeps existing mixed drafts intact',()=>{
+  const {projectFields,resourcesEditor,collectProject}=editor();
+  const items=['อุดหนุน','ระดม'].map((source,i)=>({source,id:'item'+i,name:'รายการ',unit:'ชุด',unitPrice:100,quantity:1}));
+  const html=projectFields({resources:items},'p',true)+resourcesEditor(items,true);
+  assert.equal(html.match(/name="projectFunding"/g).length,1);
+  assert.doesNotMatch(html,/name="r.source"/);
+  assert.match(html,/คงแหล่งเงินเดิมตามรายการ/);
+  assert.match(resourcesEditor(items),/name="r.source"/);
+  const select=value('');
+  const funding=node({select});funding.dataset={mixed:'true',projectFunding:JSON.stringify(['อุดหนุน','ระดมทรัพยากร'])};
+  const cards=items.map(r=>Object.assign(node({},{'[name^="r."]':['name','unit','quantity','unitPrice'].map(k=>({name:'r.'+k,value:k==='unitPrice'?'1':String(r[k])}))}),{dataset:{resourceId:r.id,projectResource:JSON.stringify({source:r.source,total:100,spending:[]})}}));
+  const form=node({'[data-project-funding]':funding},{'[data-resource]':cards});
+  assert.deepEqual(plain(collectProject(form).resources.map(r=>r.source)),['อุดหนุน','ระดม']);
+  select.value='กิจกรรมพัฒนาผู้เรียน';
+  const data=plain(collectProject(form));
+  assert.deepEqual(data.budgetTypes,[select.value]);
+  assert.deepEqual(data.resources.map(r=>r.source),[select.value,select.value]);
 });
