@@ -11,7 +11,7 @@ function fundingKey(year,group,term,title,amount){
 }
 
 // Use an explicitly marked resource sheet only when all five identifiers agree.
-export function sheetFunding(file,rows){
+export function sheetFunding(file,rows,details=new Map()){
   const sheets=new Map(),result=[];
   for(const [loc,text] of rows){
     const sheet=loc.split(' · แถว ')[0];
@@ -23,9 +23,26 @@ export function sheetFunding(file,rows){
     const term=lines.find(t=>t.startsWith('A3 '))?.replace(/[.\s…]/g,'').match(/[12]\/25\d\d/)?.[0];
     const totals=lines.filter(t=>/^A\d+ รวม/.test(t)).map(t=>Number(t.match(/\| F\d+ ([\d.]+)/)?.[1])).filter(n=>n>0);
     const marks=lines.flatMap(t=>[...t.matchAll(/\| G(?:[6-9]|10)\s+(?:\(\s*[\/ü✓✔]\s*\)|[☑þR])\s*เงิน(อุดหนุน|กิจกรรมฯ|บำรุงฯ|ระดมฯ|อื่น)/g)]);
-    if(!title||!term||totals.length!==1||marks.length!==1)continue;
+    if(!title||!term||totals.length!==1)continue;
+    const key=fundingKey(file.year,file.group,term,title,totals[0]);
+    const items=[];
+    for(const line of lines){
+      const cells={};
+      for(const part of line.split(' | ')){
+        const cell=part.match(/^([A-G])\d+ (.*)$/s);
+        if(cell)cells[cell[1]]=cell[2].replace(/\s*\[=.*$/s,'').trim();
+      }
+      if(!/^\d+(?:\.0+)?$/.test(cells.A)||!cells.B||!/^\d+(?:\.\d+)?$/.test(cells.F))continue;
+      const amount=Number(cells.F);
+      if(amount>0)items.push([cells.B,amount,[cells.C,cells.D].filter(Boolean).join(' ')]);
+    }
+    const reconciled=items.length&&items.reduce((s,item)=>s+Math.round(item[1]*100),0)===Math.round(totals[0]*100);
+    if(!reconciled||marks.length>1)details.set(key,null);
+    else if(!details.has(key))details.set(key,items);
+    else if(JSON.stringify(details.get(key))!==JSON.stringify(items))details.set(key,null);
+    if(marks.length!==1)continue;
     const type=({'อุดหนุน':'อุดหนุน','กิจกรรมฯ':'กิจกรรมพัฒนาผู้เรียน','บำรุงฯ':'บำรุงการศึกษา','ระดมฯ':'ระดมทรัพยากร'})[marks[0][1]];
-    if(type)result.push([fundingKey(file.year,file.group,term,title,totals[0]),type]);
+    if(type)result.push([key,type]);
   }
   return result;
 }
@@ -126,12 +143,12 @@ export function evidenceIndex(path){
     if(!docs.size)return [];
     const result=new Map();
     read(db=>{
-      const funding=new Map();
+      const funding=new Map(),details=new Map();
       const books=new Map(current.filter(f=>f.evidence?.approved&&/^xlsx?$/.test(f.evidence.kind)).map(f=>[f.id,f]));
       for(const row of db.prepare("SELECT id,sha,body FROM evidence WHERE kind IN ('xls','xlsx') AND error=''").iterate()){
         const file=books.get(row.id);
         if(!file||file.evidence.sha!==row.sha)continue;
-        for(const [key,type] of sheetFunding(file,JSON.parse(row.body)))funding.set(key,funding.has(key)?null:type);
+        for(const [key,type] of sheetFunding(file,JSON.parse(row.body),details))funding.set(key,funding.has(key)?null:type);
       }
       for(const row of db.prepare("SELECT id,sha,body FROM evidence WHERE kind IN ('doc','docx') AND error='' ORDER BY id").iterate()){
         const f=docs.get(row.id);
@@ -139,11 +156,15 @@ export function evidenceIndex(path){
         const item=archiveRecord(f,JSON.parse(row.body));
         if(!item)continue;
         const v=item.values;
-        if(!v[7]&&v[6]>0&&f.evidence.approved){
-          const type=funding.get(fundingKey(f.year,f.group,v[11],v[3],v[6]));
-          if(type){
+        if(v[6]>0&&f.evidence.approved){
+          const match=fundingKey(f.year,f.group,v[11],v[3],v[6]);
+          const type=funding.get(match);
+          if(!v[7]&&type){
             v[7]=type;
             item.missing=item.missing.filter(label=>label!=='ประเภทงบประมาณ');
+          }
+          if(!funding.has(match)||type===v[7]){
+            item.lines=(details.get(match)||[]).map(([name,amount,note],i)=>[v[0],i+1,name,amount,note]);
           }
         }
         const key=JSON.stringify([f.year,f.group,item.values[11],item.values[3].replace(/\s/g,'')]);

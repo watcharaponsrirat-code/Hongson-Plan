@@ -118,3 +118,14 @@ test('objective boundaries survive inline Word headings and missing section 14 t
     assert.equal(archiveRecord(file,rows).values[15],'13.1 เพื่อเรียนรู้\n13.2 เพื่อฝึกปฏิบัติ');
   }
 });
+
+test('old project forms retain long project names and sections 11 and 12 in full',()=>{
+  const project='ชื่อโครงการยาว'.repeat(35);
+  const rows=['1. ชื่อโครงการ ปีใหม่ ภาคเรียนที่ 2/2569','2. ผู้รับผิดชอบกิจกรรม ครู ก','3. ชื่อโครงการ '+project,'4. กลยุทธ์',
+    '11. หลักการและเหตุผล','ย่อหน้าแรก','ย่อหน้าถัดไป12. วัตถุประสงค์','12.1 เพื่อพัฒนา','13. เป้าหมาย','13.1 เป้าหมายเชิงปริมาณ'].map(value=>['',value]);
+  const {values}=archiveRecord({id:'older',year:'2570',group:'งาน'},rows);
+  assert.equal(values[2],project);
+  assert.equal(values[3],'ปีใหม่');
+  assert.equal(values[14],'ย่อหน้าแรก\nย่อหน้าถัดไป');
+  assert.equal(values[15],'12.1 เพื่อพัฒนา');
+});

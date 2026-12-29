@@ -157,17 +157,22 @@ test('public procurement page lists approved records and exports filtered workbo
   const context={document,crypto,structuredClone,location:{pathname:'/Hongson-Plan/',search:'?view=procurement'},window:get('window'),sessionStorage:{},console,URLSearchParams,TextEncoder,Blob,setTimeout(){},URL:{createObjectURL(blob){saved=blob;return 'blob:test'}}};
   await new Script(scriptFrom(html)).runInNewContext(context);
   assert.match(get('#app').innerHTML,/กิจกรรมที่อนุมัติแล้ว/);
-  assert.match(get('[role=status]').textContent,/626 กิจกรรม/);
+  assert.match(get('[role=status]').textContent,/628 กิจกรรม/);
   controls[1].value='2570';controls[1].oninput();
-  assert.match(get('[role=status]').textContent,/299 กิจกรรม/);
+  assert.match(get('[role=status]').textContent,/300 กิจกรรม/);
   get('[data-excel]').onclick();
-  assert.equal(get('a').download,'activities-2570-299.xlsx');
+  assert.equal(get('a').download,'activities-2570-300.xlsx');
   const bytes=Buffer.from(await saved.arrayBuffer());
   assert.equal(bytes.readUInt32LE(0),0x04034b50);
-  assert.ok(bytes.includes(Buffer.from('A1:P302')));
+  assert.ok(bytes.includes(Buffer.from('A1:P303')));
   controls[1].value='2569';controls[1].oninput();
   get('[data-json]').onclick();
   const data=JSON.parse(await saved.text());
-  assert.equal(data.rows.length,327);
+  assert.equal(data.rows.length,328);
+  assert.ok(data.rows.every(r=>r.values[14].trim() && r.values[15].trim()));
+  assert.equal(data.rows.flatMap(r=>r.lines).length,1828);
+  for(const {values,lines} of data.rows)if(lines.length){
+    assert.equal(lines.reduce((n,l)=>n+Math.round(l[3]*100),0),Math.round(values[6]*100));
+  }
   assert.ok(data.rows.every(r=>r.values.length===16&&r.values[1]===2569&&r.values[8]==='อนุมัติ'));
 });
