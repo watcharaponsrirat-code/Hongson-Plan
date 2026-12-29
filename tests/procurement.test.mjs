@@ -1,3 +1,4 @@
+import {flatValues} from '../public/procurement-template.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inflateRawSync} from 'node:zlib';
@@ -75,7 +76,7 @@ test('procurement can pull JSON and Excel, cannot access draft projects or other
   assert.ok(unzip(Buffer.from(await file.arrayBuffer()))['xl/worksheets/sheet2.xml'].includes('fixed'));
 });
 
-test('activity download panel switches to archive, filters, paginates and displays escaped details',async()=>{
+test('activity download panel switches to archive, filters, shows all rows and displays escaped details',async()=>{
   const {readFileSync}=await import('node:fs');
   const {runInNewContext}=await import('node:vm');
   const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -85,18 +86,18 @@ test('activity download panel switches to archive, filters, paginates and displa
   const $=key=>{if(!elements.has(key))elements.set(key,{value:''});return elements.get(key)};
   const rows=Array.from({length:12},(_,i)=>{const row=liveRecords(snapshot())[0];row.values[0]='ARC-'+i;return row});
   let preview;
-  const context={panel,$,$$:key=>key==='select'?controls:buttons,boot:{integrations:{}},select:()=>'',input:()=>'',opts:()=>'',empty:()=>'',money:String,esc:s=>String(s).replaceAll('<','&lt;'),showModal:(title,body)=>{preview=body},URLSearchParams,location:{},api:async url=>({headers,rows:url.endsWith('archive')?rows:[]})};
+  const context={flatValues,panel,$,$$:key=>key==='select'?controls:buttons,boot:{integrations:{}},select:()=>'',input:()=>'',opts:()=>'',empty:()=>'',money:String,esc:s=>String(s).replaceAll('<','&lt;'),showModal:(title,body)=>{preview=body},URLSearchParams,location:{},api:async url=>({headers,rows:url.endsWith('archive')?rows:[]})};
   runInNewContext(source.slice(source.indexOf('function activityDownloads('),source.indexOf('function renderProcurement('))+';activityDownloads(panel)',context);
   await new Promise(done=>setImmediate(done));
   assert.equal($('[data-excel]').disabled,true);
   controls[0].value='archive';await controls[0].onchange();
   assert.equal($('[data-excel]').disabled,false);
-  buttons[1].onclick();assert.match($('.table-wrap').innerHTML,/ARC-11/);
+  assert.match($('.table-wrap').innerHTML,/ARC-0/);assert.match($('.table-wrap').innerHTML,/ARC-11/);
   $('input').value='ARC-10';$('input').oninput();
   assert.doesNotMatch($('.table-wrap').innerHTML,/ARC-11/);
   $('.table-wrap').onclick({target:{closest:()=>({dataset:{view:'0'}})}});
   assert.ok(preview.includes('&lt;ทดสอบ'));
-  $('[data-excel]').onclick();assert.match(context.location.href,/scope=archive.*q=ARC-10&format=xlsx/);
+  $('[data-excel]').onclick();assert.match(context.location.href,/scope=archive.*q=ARC-10&format=xlsx&layout=flat/);
 });
 
 test('funding names follow explicit markers and preserve named other sources',async()=>{
@@ -128,4 +129,21 @@ test('old project forms retain long project names and sections 11 and 12 in full
   assert.equal(values[3],'ปีใหม่');
   assert.equal(values[14],'ย่อหน้าแรก\nย่อหน้าถัดไป');
   assert.equal(values[15],'12.1 เพื่อพัฒนา');
+});
+
+test('single worksheet keeps all published activities, narrative text and budgets in one row each',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {rows}=JSON.parse(readFileSync(new URL('../public/activities-2569-2570.pages.json',import.meta.url)));
+  const files=unzip(procurementWorkbook(rows,false,true));
+  assert.equal(Object.keys(files).filter(k=>k.startsWith('xl/worksheets/')).length,1);
+  const sheet=files['xl/worksheets/sheet2.xml'];
+  assert.equal(sheet.match(/<row /g).length,rows.length+3);
+  assert.ok(sheet.includes('autoFilter ref="A3:Q'+(rows.length+3)+'"'));
+  for(const row of rows){
+    const values=flatValues(row);
+    assert.equal(values[14].split('\n').length,3);
+    assert.equal(values[14].replace(/\s/g,''),row.values[14].replace(/\s/g,''));
+    assert.equal(values[6],row.values[6]);
+    assert.equal(values[16].length>0,row.lines.length>0);
+  }
 });

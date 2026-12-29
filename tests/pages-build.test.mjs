@@ -164,7 +164,10 @@ test('public procurement page lists approved records and exports filtered workbo
   assert.equal(get('a').download,'activities-2570-300.xlsx');
   const bytes=Buffer.from(await saved.arrayBuffer());
   assert.equal(bytes.readUInt32LE(0),0x04034b50);
-  assert.ok(bytes.includes(Buffer.from('A1:P303')));
+  assert.ok(bytes.includes(Buffer.from('A1:Q303')));
+  assert.ok(!bytes.includes(Buffer.from('xl/worksheets/sheet3.xml')));
+  get('[data-original]').onclick();
+  assert.ok(Buffer.from(await saved.arrayBuffer()).includes(Buffer.from('A1:P303')));
   controls[1].value='2569';controls[1].oninput();
   get('[data-json]').onclick();
   const data=JSON.parse(await saved.text());

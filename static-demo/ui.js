@@ -27,9 +27,9 @@ const demoReferenceNote = `ข้อมูลอ้างอิงโรงเ�
 const localAccessNote = 'พื้นที่ส่วนบุคคลในเครื่องนี้ ผู้ที่เข้าถึงเบราว์เซอร์สามารถเลือกผู้ใช้งานได้ การเลือกชื่อและบทบาทเป็นการบันทึกผู้ดำเนินงาน หากต้องการบัญชีและสิทธิ์แยกสำหรับหลายคน ให้ใช้ระบบเซิร์ฟเวอร์';
 projectStorageNote = 'บันทึกในเบราว์เซอร์นี้เมื่อกดบันทึกฉบับร่าง';
 function showPublishedActivities(panel){
-  activityDownloads(panel,__activities,rows=>{
+  activityDownloads(panel,__activities,(rows,flat=false)=>{
     try{
-      const output=__activityZip.browserWorkbook(__activitySheets.filledTemplate(__activityTemplate,rows));
+      const output=__activityZip.browserWorkbook(__activitySheets.filledTemplate(__activityTemplate,rows,false,flat));
       const years=[...new Set(rows.map(r=>r.values[1]))].sort().join('-');
       demoDownload('activities-'+years+'-'+rows.length+'.xlsx',output,output.type);
     }catch(error){showError(error)}

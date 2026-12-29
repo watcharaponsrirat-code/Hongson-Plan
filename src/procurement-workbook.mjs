@@ -36,8 +36,8 @@ function pack(entries){
 export function templateText(){
   return [...parts].map(([name,bytes])=>[name,bytes.toString('utf8')]);
 }
-export function procurementWorkbook(records,draft=false){
-  const files=filledTemplate(parts,records,draft);
+export function procurementWorkbook(records,draft=false,flat=false){
+  const files=filledTemplate(parts,records,draft,flat);
   for(const [name,value] of files)if(typeof value==='string')files.set(name,Buffer.from(value));
   return pack(files);
 }

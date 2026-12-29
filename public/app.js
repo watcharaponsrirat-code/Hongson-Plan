@@ -1,4 +1,4 @@
-import { SOPAA_STAGES, PROJECT_TEMPLATE_ID, PROJECT_PRINT_CSS, projectTemplateHtml, resourceLineTotal } from './project-template.js'; import { projectReferenceEditor, collectProjectReferences, installReferencePickers } from './reference-picker.js'; import { buildDashboard } from './dashboard.js'; import { grantImportYear, previewGrants, grantPeriod, fundingLabels, grantKey } from './grant-model.js'; import { readGrantWorkbook } from './allotment-workbook.js';
+import { SOPAA_STAGES, PROJECT_TEMPLATE_ID, PROJECT_PRINT_CSS, projectTemplateHtml, resourceLineTotal } from './project-template.js'; import { projectReferenceEditor, collectProjectReferences, installReferencePickers } from './reference-picker.js'; import { buildDashboard } from './dashboard.js'; import { grantImportYear, previewGrants, grantPeriod, fundingLabels, grantKey } from './grant-model.js'; import { readGrantWorkbook } from './allotment-workbook.js'; import { flatValues } from './procurement-template.js';
 const templateStyles = document.createElement('style');
 templateStyles.textContent = PROJECT_PRINT_CSS;
 document.head.append(templateStyles);
@@ -280,7 +280,7 @@ function projectFields(d={},prefix='p'){
   ${section(9,'สนองมาตรฐานสากล')}${reference('worldClass')}
   ${section(10,'สนองแผนพัฒนาเด็กและเยาวชนในถิ่นทุรกันดารฯ')}${reference('kpd')}
   ${section(11,'HONGSON Model')}${reference('hongson')}
-  ${section(12,'หลักการและเหตุผล')}<div class="form-grid">${text('rationale','หลักการและเหตุผล *')}</div>
+  ${section(12,'หลักการและเหตุผล')}<div class="form-grid">${area(prefix+'.rationale','หลักการและเหตุผล 3 ย่อหน้า * (ขึ้นบรรทัดใหม่เพื่อแยกย่อหน้า)',d.rationale,'rows="10"')}<small class="full">1. ที่มาและความสำคัญ · 2. ปัญหาและความจำเป็น · 3. แนวทางดำเนินงานและผลที่คาดหวัง</small></div>
   ${section(13,'วัตถุประสงค์')}<div class="form-grid">${text('objectives','วัตถุประสงค์ * (แยกข้อคนละบรรทัด)')}</div>
   ${section(14,'เป้าหมาย')}<div class="form-grid">${text('quantitativeTarget','14.1 เป้าหมายเชิงปริมาณ *')}${text('qualitativeTarget','14.2 เป้าหมายเชิงคุณภาพ *')}</div>
   ${section(15,'วิธีดำเนินการ/ขั้นตอนดำเนินการ')}<p class="form-help">กรอกกิจกรรม ระยะเวลาดำเนินงาน และผู้รับผิดชอบในแต่ละขั้น SOPAA</p>
@@ -332,6 +332,8 @@ function comparableProjectValue(value){
 function collectProject(form,prefix='p'){
   const data={};
   for(const el of $$(`[name^="${prefix}."]`,form))data[el.name.slice(prefix.length+1)]=el.value.trim();
+  data.rationale=(data.rationale||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean).join('\n');
+  data.rationaleFormat=3;
   data.standards=(data.standards||'').split('\n').map(x=>x.trim()).filter(Boolean);
   data.implementationSteps=$$('[data-implementation-row]',form).map(row=>({stage:$('[name="step.stage"]',row).value,activity:$('[name="step.activity"]',row).value.trim(),period:$('[name="step.period"]',row).value.trim(),responsible:$('[name="step.responsible"]',row).value.trim()})).filter(row=>row.activity||row.period||row.responsible);
   data.evaluationRows=$$('[data-evaluation-row]',form).map(row=>({indicator:$('[name="evaluation.indicator"]',row).value.trim(),method:$('[name="evaluation.method"]',row).value.trim(),tool:$('[name="evaluation.tool"]',row).value.trim()})).filter(row=>row.indicator||row.method||row.tool);
@@ -420,13 +422,12 @@ function activityDownloads(panel,published=null,saveExcel=null){
     <div class="archive-controls">${select('scope','ชุดข้อมูล',scopes,'approved',null)}
     ${select('year','ปีงบประมาณ',[],'','ทุกปี')}${select('term','ภาคเรียน',[],'','ทุกภาคเรียน')}${select('group','หน่วยงาน',[],'','ทุกหน่วยงาน')}</div>
     <div class="actions">${input('q','ค้นหากิจกรรม โครงการ ประเภทงบ หรือผู้รับผิดชอบ','','search','placeholder="พิมพ์เพื่อค้นหา"')}
-    <button type="button" class="primary" data-excel disabled>ดาวน์โหลด Excel</button><button type="button" data-json disabled>ดาวน์โหลด JSON</button></div>
-    <p class="form-help" data-note></p><p role="status"></p><div class="table-wrap"></div>
-    <div class="actions" data-pages hidden><button type="button">ก่อนหน้า</button><span></span><button type="button">ถัดไป</button></div>`;
+    <button type="button" class="primary" data-excel disabled>Excel รวมหน้าเดียว</button><button type="button" data-original disabled>Excel แบบเดิม 3 ชีต</button><button type="button" data-json disabled>ดาวน์โหลด JSON</button></div>
+    <p class="form-help" data-note></p><p role="status"></p><div class="table-wrap procurement-wide" tabindex="0" aria-label="ตารางรวมกิจกรรม เลื่อนแนวนอนเพื่อดูทุกช่อง"></div>`;
   const [scope,year,term,group]=$$('select',panel),query=$('input',panel);
   const excel=$('[data-excel]',panel),json=$('[data-json]',panel),table=$('.table-wrap',panel);
-  const pager=$('[data-pages]',panel),[prev,next]=$$('button',pager),status=$('[role=status]',panel);
-  let data,filtered=[],offset=0,sequence=0;
+  const original=$('[data-original]',panel),status=$('[role=status]',panel);
+  let data,filtered=[],sequence=0;
   function filters(){
     const params=new URLSearchParams({scope:scope.value,year:year.value,term:term.value,group:group.value,q:query.value.trim()});
     return endpoint+'?'+params;
@@ -436,17 +437,14 @@ function activityDownloads(panel,published=null,saveExcel=null){
     filtered=data.rows.filter(({values:v})=>(!year.value||year.value===String(v[1]))&&(!term.value||term.value===v[11])&&(!group.value||group.value===v[5])&&[0,2,3,4,5,7,9,10].map(i=>v[i]).join(' ').toLowerCase().includes(q));
     const count=filtered.filter(r=>!r.duplicates).length;
     status.textContent=`พบ ${filtered.length} กิจกรรม · ดาวน์โหลดได้ ${count} กิจกรรม`+(count!==filtered.length?' • แยกรายการซ้ำไว้ให้ตรวจต้นฉบับ':'');
-    excel.disabled=json.disabled=!count;
-    table.innerHTML=filtered.length?`<table><thead><tr><th>ปี / ภาคเรียน</th><th>กิจกรรม / หน่วยงาน</th><th>ประเภทงบประมาณ</th><th class="number">งบทั้งกิจกรรม (บาท)</th><th>สถานะ / ข้อมูลที่ขาด</th><th>ดึงข้อมูล</th></tr></thead><tbody>${filtered.slice(offset,offset+10).map(({values:v,missing,duplicates},i)=>`<tr>
-      <td>${esc(v[1])}<br>${esc(v[11])}</td><td><strong>${esc(v[3])}</strong><br>${esc(v[5])}</td><td>${esc(v[7]||(v[6]===0?'งบ 0 บาท · ไม่ระบุประเภท':'ไม่ระบุประเภท'))}</td><td class="number">${v[6]===''?'—':money(Math.round(v[6]*100))}</td>
-      <td>${esc(v[8]||'ยังไม่ยืนยัน')} ${duplicates?'<strong>พบ '+duplicates+' ฉบับ</strong>':''}<br><small>${esc(missing.join(' · '))}</small></td>
-      <td><button type="button" class="small" data-view="${offset+i}">ดูข้อมูล</button> ${duplicates?'':published?`<button type="button" class="small" data-single="${offset+i}">Excel</button>`:`<a download href="${esc(endpoint+'?'+new URLSearchParams({scope:scope.value,id:v[0],format:'xlsx'}))}">Excel</a>`}</td></tr>`).join('')}</tbody></table>`:empty('ยังไม่พบกิจกรรม',scope.value==='approved'?'เลือกคลังย้อนหลังเพื่อดูเอกสารเดิม หรือให้งานแผนตรวจข้อมูลบังคับและสถานะอนุมัติ':'ลองเปลี่ยนปี ภาคเรียน หรือคำค้น');
-    pager.hidden=filtered.length<=10;prev.disabled=!offset;next.disabled=offset+10>=filtered.length;
-    $('span',pager).textContent=`หน้า ${offset/10+1} จาก ${Math.ceil(filtered.length/10)}`;
+    original.disabled=excel.disabled=json.disabled=!count;
+    const columns=[...data.headers,'รายการงบย่อย (บาท)'];
+    table.innerHTML=filtered.length?`<table><thead><tr>${columns.map(h=>'<th>'+esc(h)+'</th>').join('')}<th>ตรวจสอบ / ดาวน์โหลด</th></tr></thead><tbody>${filtered.map(({values:v,lines,missing,duplicates},i)=>`<tr>${flatValues({values:v,lines}).map((value,j)=>`<td>${j===6&&typeof value==='number'?money(Math.round(value*100)):esc(value===''?'—':value)}</td>`).join('')}
+      <td>${duplicates?'<strong>พบ '+duplicates+' ฉบับ</strong>':''}<small>${esc(missing.join(' · '))}</small><button type="button" class="small" data-view="${i}">ดูข้อมูล</button> ${duplicates?'':published?`<button type="button" class="small" data-single="${i}">Excel</button>`:`<a download href="${esc(endpoint+'?'+new URLSearchParams({scope:scope.value,id:v[0],format:'xlsx',layout:'flat'}))}">Excel</a>`}</td></tr>`).join('')}</tbody></table>`:empty('ยังไม่พบกิจกรรม',scope.value==='approved'?'เลือกคลังย้อนหลังเพื่อดูเอกสารเดิม หรือให้งานแผนตรวจข้อมูลบังคับและสถานะอนุมัติ':'ลองเปลี่ยนปี ภาคเรียน หรือคำค้น');
   }
   async function load(){
     const token=++sequence;
-    data=null;table.innerHTML='';status.textContent='กำลังดึงข้อมูล…';pager.hidden=true;excel.disabled=json.disabled=true;
+    data=null;table.innerHTML='';status.textContent='กำลังดึงข้อมูล…';original.disabled=excel.disabled=json.disabled=true;
     $('[data-note]',panel).textContent=scope.value==='archive'?'เอกสารชุดปี 2569 และ 2570 ได้รับการยืนยันอนุมัติแล้ว รายการที่มีหลายฉบับต้องตรวจฉบับที่จะใช้ก่อนส่งออก':'รหัส ARC มาจากเอกสารในคลัง ช่องว่างหมายถึงอ่านข้อมูลไม่ได้ โปรดตรวจช่องที่ขาดก่อนใช้ การดาวน์โหลดไม่กันงบ';
     try{
       const result=published||await api(endpoint+'?scope='+scope.value);
@@ -455,24 +453,29 @@ function activityDownloads(panel,published=null,saveExcel=null){
       for(const [el,index,blank] of [[year,1,'ทุกปี'],[term,11,'ทุกภาคเรียน'],[group,5,'ทุกหน่วยงาน']]){
         el.innerHTML=opts([...new Set(data.rows.map(r=>r.values[index]).filter(Boolean))].sort(),'',blank);
       }
-      offset=0;draw();
+      draw();
     }catch(error){if(token===sequence)status.textContent=error.message}
   }
   scope.onchange=load;
-  for(const el of [year,term,group,query])el.oninput=()=>{if(data){offset=0;draw()}};
-  prev.onclick=()=>{offset-=10;draw()};next.onclick=()=>{offset+=10;draw()};
-  excel.onclick=()=>{if(saveExcel)saveExcel(filtered);else location.href=filters()+'&format=xlsx'};
+  for(const el of [year,term,group,query])el.oninput=()=>{if(data){draw()}};
+  function download(flat){
+    if(saveExcel)saveExcel(filtered.filter(r=>!r.duplicates),flat);
+    else location.href=filters()+'&format=xlsx'+(flat?'&layout=flat':'');
+  }
+  excel.onclick=()=>download(true);
+  original.onclick=()=>download(false);
   json.onclick=()=>{
     const url=URL.createObjectURL(new Blob([JSON.stringify({...data,rows:filtered.filter(r=>!r.duplicates)})],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='activities-'+scope.value+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   };
   table.onclick=e=>{
     const single=published&&e.target.closest('[data-single]');
-    if(single){saveExcel([filtered[Number(single.dataset.single)]]);return}
+    if(single){saveExcel([filtered[Number(single.dataset.single)]],true);return}
     const target=e.target.closest('[data-view]');if(!target)return;
     const r=filtered[Number(target.dataset.view)];
+    const display=flatValues(r);
     showModal('ข้อมูลกิจกรรมสำหรับงานพัสดุ',`${r.origin?notice(esc(r.origin)+(r.duplicates?' • มีหลายฉบับ โปรดตรวจสอบกับงานแผน':'')):''}
-      <div class="table-wrap"><table><tbody>${data.headers.map((h,i)=>`<tr><th>${esc(h)}</th><td style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.values[i]|| (r.values[i]===0?'0':'—'))}</td></tr>`).join('')}</tbody></table></div>
+      <div class="table-wrap"><table><tbody>${data.headers.map((h,i)=>`<tr><th>${esc(h)}</th><td style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(display[i]|| (display[i]===0?'0':'—'))}</td></tr>`).join('')}</tbody></table></div>
       ${r.lines.length?`<h3>งบย่อย</h3><table>${r.lines.map(l=>`<tr><td>${esc(l[2])}</td><td>${esc(l[4])}</td><td class="number">${money(Math.round(l[3]*100))}</td></tr>`).join('')}</table>`:''}`,true);
   };
   load();

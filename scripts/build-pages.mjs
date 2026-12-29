@@ -109,6 +109,7 @@ export function buildPages({ root = defaultRoot, output, catalogPath = 'public/s
     'export function readSchoolReferenceCatalog() { return structuredClone(__catalog); }\n\n', 'reference catalog reader');
 
   let appSource = imports(read(root, 'public/app.js'), {
+    './procurement-template.js': '__activitySheets',
     './project-template.js': '__template',
     './reference-picker.js': '__picker',
     './dashboard.js': '__dashboard',
@@ -127,11 +128,11 @@ const __catalog = ${JSON.stringify(catalog)};
 const __publishedGrants = ${JSON.stringify(JSON.parse(read(root,'public/grants-2570.pages.json')))};
 const __activities = ${JSON.stringify(activities)};
 const __activityTemplate = new Map(${JSON.stringify(templateText())});
-${factory('__activitySheets', read(root,'public/procurement-template.js'))}
+${factory('__template', read(root, 'public/project-template.js'))}
+${factory('__activitySheets', read(root,'public/procurement-template.js'),{'./project-template.js':'__template'})}
 ${factory('__activityZip', read(root,'static-demo/procurement-zip.js'))}
 const __materials = ${JSON.stringify(materials)};
 const __crypto = { randomUUID: () => globalThis.crypto.randomUUID() };
-${factory('__template', read(root, 'public/project-template.js'))}
 ${factory('__picker', read(root, 'public/reference-picker.js'))}
 ${factory('__dashboard', read(root, 'public/dashboard.js'), { './project-template.js': '__template' })}
 ${factory('__references', referenceSource)}

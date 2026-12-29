@@ -186,7 +186,7 @@ export function createApplication({dbPath=join(ROOT,'data','hongson-demo.sqlite'
             (!params.get('id')||v[0]===params.get('id'))&&
             (!q||[v[0],v[2],v[3],v[4],v[5],v[7],v[9],v[10]].join(' ').toLowerCase().includes(q)));
           if(params.get('format')==='xlsx'){
-            const data=procurementWorkbook(rows.filter(r=>!r.duplicates),scope!=='approved');
+            const data=procurementWorkbook(rows.filter(r=>!r.duplicates),scope!=='approved',params.get('layout')==='flat');
             res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="activities-'+scope+'.xlsx"','Cache-Control':'no-store'});
             return res.end(data);
           }
@@ -247,7 +247,7 @@ export function createApplication({dbPath=join(ROOT,'data','hongson-demo.sqlite'
         fail(404,'ไม่พบ API ที่ร้องขอ');
       }
       if(req.method!=='GET'&&req.method!=='HEAD')fail(405,'วิธีเรียกไม่รองรับ');
-      const allowed={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/grant-model.js':'grant-model.js','/allotment-workbook.js':'allotment-workbook.js','/dashboard.js':'dashboard.js','/project-template.js':'project-template.js','/reference-picker.js':'reference-picker.js','/style.css':'style.css','/downloads/material-prices-2569.xlsx':'downloads/material-prices-2569.xlsx'};
+      const allowed={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/procurement-template.js':'procurement-template.js','/grant-model.js':'grant-model.js','/allotment-workbook.js':'allotment-workbook.js','/dashboard.js':'dashboard.js','/project-template.js':'project-template.js','/reference-picker.js':'reference-picker.js','/style.css':'style.css','/downloads/material-prices-2569.xlsx':'downloads/material-prices-2569.xlsx'};
       const filename=allowed[url.pathname];if(!filename)fail(404,'ไม่พบหน้า');
       const file=join(ROOT,'public',filename);if(!existsSync(file))fail(503,'หน้าจออยู่ระหว่างการติดตั้ง');
       const data=readFileSync(file);res.writeHead(200,{'Content-Type':{'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}[extname(file)],'Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:data);

@@ -188,3 +188,9 @@ test('selected material carries exact satang and source snapshot; reopening show
   assert.match(html,/2569-v1/);assert.doesNotMatch(html,/<img/);
   assert.match(html,/&lt;img/);
 });
+
+test('drafts can be incomplete but submission needs three nonblank rationale paragraphs',()=>{
+  const draft=validateProject({rationaleFormat:3,rationale:'ที่มา\n\nปัญหา'});
+  assert.throws(()=>validateProject(draft,true),/3 ย่อหน้า/);
+  assert.throws(()=>validateProject({...draft,rationale:'ที่มา\nปัญหา\nแนวทาง\nอื่น ๆ'},true),/3 ย่อหน้า/);
+});

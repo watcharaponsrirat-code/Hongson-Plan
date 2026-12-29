@@ -103,6 +103,10 @@ export function validateProject(data, strict = false, options = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) fail('ไม่พบข้อมูลโครงการ');
   const result = {};
   for (const field of projectFields) result[field] = string(data[field], fieldNames[field] || field);
+  if(data.rationaleFormat===3){
+    result.rationaleFormat=3;
+    if(strict&&result.rationale.split(/\r?\n/).filter(line=>line.trim()).length!==3)fail('กรุณากรอกหลักการและเหตุผลให้ครบ 3 ย่อหน้า');
+  }
   result.formTemplate = string(data.formTemplate, 'รุ่นแบบฟอร์ม', 100);
   if (result.formTemplate && result.formTemplate !== projectTemplate) fail('ไม่รองรับรุ่นแบบฟอร์มโครงการนี้');
   for (const field of ['strategicProjectName', 'administrationGroup', 'activityPeriod', 'procurementMonth', 'activityMonth', 'quarter', 'budgetOther']) result[field] = string(data[field], field, 2000);
