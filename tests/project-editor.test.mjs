@@ -239,3 +239,15 @@ test('both resource printouts show project funding once, including custom and le
     assert.match(resourceTable({},brand,true),/ยังไม่ระบุ/);
   }
 });
+
+test('project writing offers two fiscal half-years and recognizes earlier quarter choices',()=>{
+  const {projectFields}=editor();
+  for(const [old,expected] of [['1','1-2'],['2','1-2'],['3','3-4'],['4','3-4'],['1-2','1-2'],['3-4','3-4']]){
+    const html=projectFields({quarter:old},'p',true);
+    const field=html.match(/<select name="p\.quarter"[^>]*>([\s\S]*?)<\/select>/)[1];
+    assert.equal(field.match(/<option /g).length,3);
+    assert.ok(field.includes('value="'+expected+'" selected'));
+    assert.match(field,/ตุลาคม–มีนาคม/);
+    assert.match(field,/เมษายน–กันยายน/);
+  }
+});

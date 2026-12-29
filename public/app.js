@@ -273,6 +273,10 @@ function projectFundingField(d){
   </div>`;
 }
 function projectFields(d={},prefix='p',writing=false){
+  const quarter=writing?({'1':'1-2','2':'1-2','3':'3-4','4':'3-4','1–2':'1-2','3–4':'3-4'}[d.quarter]||d.quarter):d.quarter;
+  const quarterOptions=writing
+    ?withCurrent(['1-2','3-4'],quarter).map(value=>({value,label:({'1-2':'ไตรมาส 1–2 · ตุลาคม–มีนาคม','3-4':'ไตรมาส 3–4 · เมษายน–กันยายน'})[value]||value}))
+    :withCurrent(['1','2','3','4'],d.quarter).map(value=>({value,label:({'1':'ไตรมาส 1 · ตุลาคม–ธันวาคม','2':'ไตรมาส 2 · มกราคม–มีนาคม','3':'ไตรมาส 3 · เมษายน–มิถุนายน','4':'ไตรมาส 4 · กรกฎาคม–กันยายน'})[value]||value}));
   const refs=kind=>state.references.filter(r=>r.kind===kind).map(r=>({value:kind==='strategic_project'?r.id:r.name,label:r.name}));
   const field=(key,label,type='text',extra='')=>input(`${prefix}.${key}`,label,d[key],type,extra);
   const text=(key,label)=>area(`${prefix}.${key}`,label,d[key]);
@@ -298,7 +302,7 @@ function projectFields(d={},prefix='p',writing=false){
   ${section(15,'วิธีดำเนินการ/ขั้นตอนดำเนินการ')}<p class="form-help">กรอกกิจกรรม ระยะเวลาดำเนินงาน และผู้รับผิดชอบในแต่ละขั้น SOPAA</p>
   ${implementationEditor(d.implementationSteps||[])}
   <details ${d.steps?'open':''}><summary>รายละเอียดขั้นตอนเดิม / หมายเหตุเพิ่มเติม</summary><div class="form-grid">${text('steps','รายละเอียดขั้นตอนเพิ่มเติม')}</div></details>
-  ${section(16,'ระยะเวลาดำเนินการช่วงเดือน')}<div class="form-grid three">${field('startDate','วันเริ่มกิจกรรม *','date')}${field('endDate','วันสิ้นสุดกิจกรรม *','date')}${suggestedInput(`${prefix}.activityPeriod`,'ช่วงเดือนดำเนินการ',d.activityPeriod,[...monthOptions,'ตลอดปีการศึกษา','ตลอดภาคเรียน'])}${select(`${prefix}.quarter`,'ไตรมาสที่',withCurrent(['1','2','3','4'],d.quarter).map(value=>({value,label:({'1':'ไตรมาส 1 · ตุลาคม–ธันวาคม','2':'ไตรมาส 2 · มกราคม–มีนาคม','3':'ไตรมาส 3 · เมษายน–มิถุนายน','4':'ไตรมาส 4 · กรกฎาคม–กันยายน'})[value]||value})),d.quarter)}${suggestedInput(`${prefix}.procurementMonth`,'จัดซื้อวัสดุอุปกรณ์ในเดือน',d.procurementMonth,monthOptions)}${suggestedInput(`${prefix}.activityMonth`,'ดำเนินการจัดกิจกรรมในเดือน',d.activityMonth,monthOptions)}</div><p class="form-help">ไตรมาสอ้างอิงปีงบประมาณ</p>
+  ${section(16,'ระยะเวลาดำเนินการช่วงเดือน')}<div class="form-grid three">${field('startDate','วันเริ่มกิจกรรม *','date')}${field('endDate','วันสิ้นสุดกิจกรรม *','date')}${suggestedInput(`${prefix}.activityPeriod`,'ช่วงเดือนดำเนินการ',d.activityPeriod,[...monthOptions,'ตลอดปีการศึกษา','ตลอดภาคเรียน'])}${select(`${prefix}.quarter`,'ไตรมาสที่',quarterOptions,quarter)}${suggestedInput(`${prefix}.procurementMonth`,'จัดซื้อวัสดุอุปกรณ์ในเดือน',d.procurementMonth,monthOptions)}${suggestedInput(`${prefix}.activityMonth`,'ดำเนินการจัดกิจกรรมในเดือน',d.activityMonth,monthOptions)}</div><p class="form-help">ไตรมาสอ้างอิงปีงบประมาณ</p>
   ${section(17,'งบประมาณ')}<p>งบประมาณรวม <strong data-grand-total>${money(totalData(d))}</strong> บาท</p>${writing?projectFundingField(d):`<p class="form-help">คำนวณจากรายการทรัพยากร เลือกประเภทงบประมาณตามเอกสารโครงการ</p><div class="budget-types">${budgetTypeOptions.map(value=>`<label class="inline-check"><input type="checkbox" name="budgetType" value="${value}" ${(d.budgetTypes||[]).includes(value)?'checked':''}>${value}</label>`).join('')}</div>`}<div class="form-grid">${field('budgetOther','งบประมาณอื่น ๆ ระบุ')}</div>
   ${section(18,'การประเมินผล')}<div data-evaluation-rows>${(d.evaluationRows?.length?d.evaluationRows:[{}]).map(evaluationEditorRow).join('')}</div>${btn('＋ เพิ่มตัวชี้วัด','add-evaluation','','small')}<details ${d.evaluation?'open':''}><summary>รายละเอียดการประเมินเดิม / หมายเหตุเพิ่มเติม</summary><div class="form-grid">${text('evaluation','รายละเอียดการประเมินเพิ่มเติม')}</div></details>
   ${section(19,'ผลที่คาดว่าจะได้รับ')}<div class="form-grid">${text('expectedResults','ผลที่คาดว่าจะได้รับ *')}</div>
