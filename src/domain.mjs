@@ -166,8 +166,9 @@ export function validateProject(data, strict = false, options = {}) {
       months.add(month);
       return { month, amount: amount(part.amount, 'ยอดใช้เงินรายเดือน') };
     });
+    if(item.noMonthlySplit===true&&!resource.spending.length)resource.noMonthlySplit=true;
     const spendingTotal = sum(resource.spending.map(part => part.amount));
-    if (spendingTotal > resource.total || strict && spendingTotal !== resource.total) fail(`ยอดแบ่งใช้เงินรายเดือนของรายการ ${index + 1} ต้องเท่ากับยอดทรัพยากร`);
+    if (spendingTotal > resource.total || strict && !resource.noMonthlySplit && spendingTotal !== resource.total) fail(`ยอดแบ่งใช้เงินรายเดือนของรายการ ${index + 1} ต้องเท่ากับยอดทรัพยากร`);
     return resource;
   });
   if (new Set(result.resources.map(r => r.id)).size !== result.resources.length) fail('รหัสทรัพยากรซ้ำ');

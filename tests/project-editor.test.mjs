@@ -194,3 +194,13 @@ test('drafts can be incomplete but submission needs three nonblank rationale par
   assert.throws(()=>validateProject(draft,true),/3 ย่อหน้า/);
   assert.throws(()=>validateProject({...draft,rationale:'ที่มา\nปัญหา\nแนวทาง\nอื่น ๆ'},true),/3 ย่อหน้า/);
 });
+
+test('writing a project shows only resource amounts while change requests retain monthly controls',()=>{
+  const {resourcesEditor}=editor();
+  const items=[{name:'กระดาษ',quantity:2,unit:'ห่อ',unitPrice:1200,source:'อุดหนุน'}];
+  const html=resourcesEditor(items,true);
+  assert.match(html,/รายการทรัพยากร/);
+  assert.match(html,/24.00/);
+  assert.doesNotMatch(html,/เดือนใช้เงิน|data-spending|add-month|data-spend-check|name="r.priceDate"/);
+  assert.match(resourcesEditor(items),/data-spending/);
+});

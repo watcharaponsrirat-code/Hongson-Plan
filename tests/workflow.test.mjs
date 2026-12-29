@@ -520,3 +520,13 @@ test('queued integration retries remain blocked without credentials and never du
   assert.ok(state.outbox.every(row => row.status !== 'sent'));
   assert.deepEqual(state.outbox.map(row => row.id), ids);
 });
+
+test('inline resource amounts can be approved without assigning monthly spending',()=>{
+  const state=initialState();
+  const data=schoolProjectData({resources:[resource('อุดหนุน',12550,{quantity:2,noMonthlySplit:true,spending:[]})]});
+  const id=approveProject(state,data);
+  assert.equal(totals(state,id).approved,25100);
+  assert.deepEqual(state.versions[0].data.resources[0].spending,[]);
+  data.resources[0].spending=[{month:'2026-11',amount:50}];
+  domainError(()=>validateProject(data,true),[422]);
+});
